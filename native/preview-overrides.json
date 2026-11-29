@@ -1,0 +1,118 @@
+{
+  "plugin/CMakeLists.txt": [
+    [
+      "set(PLUGIN_NAME \"TONE3000\")",
+      "set(PLUGIN_NAME \"VTTRIG Audio Preview\")"
+    ],
+    [
+      "set(PLUGIN_CODE T3K0)",
+      "set(PLUGIN_CODE VtP0)"
+    ],
+    [
+      "COMPANY_NAME TONE3000",
+      "COMPANY_NAME VTTRIG"
+    ],
+    [
+      "PLUGIN_MANUFACTURER_CODE TFTF",
+      "PLUGIN_MANUFACTURER_CODE VtRg"
+    ],
+    [
+      "PRODUCT_NAME ${PROJECT_NAME}",
+      "PRODUCT_NAME \"VTTRIG Audio Preview\""
+    ],
+    [
+      "    ICON_BIG \"${_app_icon}\"\n",
+      ""
+    ]
+  ],
+  "plugin/src/AppData.cpp": [
+    [
+      "kFolderName = \"TONE3000\"",
+      "kFolderName = \"VTTRIG-Audio-Preview\""
+    ]
+  ],
+  "plugin/src/Processor.cpp": [
+    [
+      "return \"TONE3000\";",
+      "return \"VTTRIG Audio Preview\";"
+    ],
+    [
+      ".getChildFile(\"TONE3000\")",
+      ".getChildFile(\"VTTRIG-Audio-Preview\")"
+    ],
+    [
+      ".getChildFile(\"TONE3000.log\")",
+      ".getChildFile(\"VTTRIG-Audio-Preview.log\")"
+    ],
+    [
+      "\"TONE3000 JUCE Log\"",
+      "\"VTTRIG Audio Preview JUCE Log\""
+    ]
+  ],
+  "plugin/src/PresetManager.cpp": [
+    [
+      "/Library/Application Support/TONE3000/Presets/Factory",
+      "/Library/Application Support/VTTRIG-Audio-Preview/Presets/Factory"
+    ],
+    [
+      ".getChildFile(\"TONE3000\")",
+      ".getChildFile(\"VTTRIG-Audio-Preview\")"
+    ],
+    [
+      "/usr/share/TONE3000/Presets/Factory",
+      "/usr/share/VTTRIG-Audio-Preview/Presets/Factory"
+    ]
+  ],
+  "plugin/ui/views/PluginRoot.cpp": [
+    [
+      "    services_.loadFlow.select(side, id);",
+      "    if (services_.chain.state().stereoEnabled) services_.chain.setActiveSide(side);\n    services_.localFiles.pick(id, LocalFiles::Kind::file, *this);"
+    ]
+  ],
+  "plugin/ui/views/PluginHeader.cpp": [
+    [
+      "    setTitle(\"TONE3000\");  // tone3000.com, to a screen reader\n    setMouseCursor(juce::MouseCursor::PointingHandCursor);\n    onClick = [] { juce::URL(\"https://www.tone3000.com\").launchInDefaultBrowser(); };",
+      "    setTitle(\"VTTRIG Audio Preview\");"
+    ],
+    [
+      "    Brand::drawLogo(g, getLocalBounds().toFloat());",
+      "    g.setColour(juce::Colours::white);\n    g.setFont(juce::Font(juce::FontOptions(20.0f)));\n    g.drawFittedText(\"VTTRIG\", getLocalBounds(), juce::Justification::centredLeft, 1);"
+    ]
+  ],
+  "plugin/ui/views/AccountMenu.cpp": [
+    [
+      "  menu_.login.setVisible(!authenticated);\n  menu_.logout.setVisible(authenticated);",
+      "  juce::ignoreUnused(authenticated);\n  menu_.login.setVisible(false);\n  menu_.logout.setVisible(false);"
+    ],
+    [
+      "MenuRow::kHeight * 2",
+      "MenuRow::kHeight"
+    ]
+  ],
+  "plugin/ui/views/settings/SystemSettingsPage.cpp": [
+    [
+      "  account_.addTo(*this);\n",
+      ""
+    ]
+  ],
+  "plugin/ui/views/settings/PluginSettingsPage.cpp": [
+    [
+      "  account_.addTo(*this);\n",
+      ""
+    ],
+    [
+      "version_.setText(\"TONE3000 v\" + version);",
+      "version_.setText(\"VTTRIG Audio Preview / upstream v\" + version);"
+    ]
+  ],
+  "plugin/ui/NativeUi.cmake": [
+    [
+      "_t3k_read_env(T3K_PUBLISHABLE_KEY \"\" T3K_PUBLISHABLE_KEY)",
+      "set(T3K_PUBLISHABLE_KEY \"\")"
+    ],
+    [
+      "_t3k_read_env(T3K_UPDATE_NOTICE \"false\" T3K_UPDATE_NOTICE)",
+      "set(T3K_UPDATE_NOTICE \"false\")"
+    ]
+  ]
+}
