@@ -11,3 +11,5 @@ src-tauri/target/
 __pycache__/
 *.py[cod]
 engine/build*/
+
+/build/tone3000-baseline/
