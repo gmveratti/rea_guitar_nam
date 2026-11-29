@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the pinned, unmodified upstream native application and its DSP tests.
+"""Prepare and build the VTTRIG native audio preview and upstream DSP tests.
 
 This is a development baseline, not a VTTRIG release or installer.
 """
@@ -10,10 +10,13 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "vendor" / "tone3000"
-BUILD = ROOT / "build" / "tone3000-baseline"
+NATIVE = ROOT / "native"
+UPSTREAM = NATIVE / "upstream" / "tone3000"
+SOURCE = NATIVE / "work" / "source"
+BUILD = NATIVE / "build"
 
 
 def run(*args: str, cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
@@ -28,23 +31,23 @@ def output(*args: str, cwd: Path = ROOT) -> str:
 def verify_source() -> None:
     # Derive the expected SHA from the outer repository's index rather than
     # silently tracking upstream main or trusting a detached checkout.
-    entry = output("git", "ls-files", "--stage", "--", "vendor/tone3000")
+    entry = output("git", "ls-files", "--stage", "--", "native/upstream/tone3000")
     fields = entry.split()
     if len(fields) != 4 or fields[0] != "160000":
         raise SystemExit("Expected a pinned TONE3000 git submodule in the index.")
     expected = fields[1]
-    if not (SOURCE / "CMakeLists.txt").is_file():
-        raise SystemExit("Run git submodule update --init --recursive vendor/tone3000 first.")
-    actual = output("git", "rev-parse", "HEAD", cwd=SOURCE)
+    if not (UPSTREAM / "CMakeLists.txt").is_file():
+        raise SystemExit("Run git submodule update --init --recursive native/upstream/tone3000 first.")
+    actual = output("git", "rev-parse", "HEAD", cwd=UPSTREAM)
     if actual != expected:
         raise SystemExit(f"TONE3000 revision mismatch: {actual}; expected {expected}")
     status = subprocess.check_output(
-        ["git", "submodule", "status", "--recursive"], cwd=SOURCE, text=True
+        ["git", "submodule", "status", "--recursive"], cwd=UPSTREAM, text=True
     )
     if any(line.startswith(("-", "+", "U")) for line in status.splitlines()):
         raise SystemExit("Initialize the pinned nested submodules recursively.")
-    if output("git", "status", "--porcelain", "--untracked-files=no", cwd=SOURCE):
-        raise SystemExit("Upstream tracked sources are modified; use a clean baseline checkout.")
+    if output("git", "status", "--porcelain", "--untracked-files=no", cwd=UPSTREAM):
+        raise SystemExit("Upstream tracked sources are modified; use a clean upstream checkout.")
     print(f"Verified TONE3000 source: {actual}", flush=True)
 
 
@@ -58,10 +61,11 @@ def main() -> None:
         parser.error("--jobs must be positive")
     system = platform.system()
     if system not in ("Linux", "Windows"):
-        parser.error("This baseline targets Linux and Windows only.")
+        parser.error("This preview targets Linux and Windows only.")
     if args.require_asio and (system != "Windows" or not args.asio_sdk):
         parser.error("--require-asio needs the Windows ASIO SDK path.")
     verify_source()
+    run(sys.executable, str(NATIVE / "prepare.py"))
     config = [
         "cmake", "-S", str(SOURCE), "-B", str(BUILD),
         "-DCMAKE_BUILD_TYPE=Release", "-DHEADLESS=OFF",
@@ -71,6 +75,7 @@ def main() -> None:
     if system == "Linux":
         config.append(f"-DCMAKE_TOOLCHAIN_FILE={SOURCE / 'cmake/linux-toolchain.cmake'}")
     else:
+        config.extend(["-G", "Ninja"])
         # An explicit SDK is optional for local WASAPI-only experiments, but
         # required by CI so a missing ASIO build cannot masquerade as success.
         if args.asio_sdk:
@@ -86,13 +91,13 @@ def main() -> None:
     run("cmake", "--build", str(BUILD), "--config", "Release",
         "--target", "TONE3000_Standalone", "DspTests", "EqPinchTests",
         "--parallel", str(args.jobs), env=env)
-    run("ctest", "--test-dir", str(BUILD / "test"), "-C", "Release",
+    run("ctest", "--test-dir", str(BUILD), "-C", "Release",
         "--output-on-failure", "--no-tests=error", env=env)
     app = BUILD / "plugin" / "TONE3000_artefacts" / "Release" / "Standalone"
-    binary = app / ("TONE3000.exe" if system == "Windows" else "TONE3000")
+    binary = app / ("VTTRIG Audio Preview.exe" if system == "Windows" else "VTTRIG Audio Preview")
     if not binary.is_file():
         raise SystemExit(f"Standalone build output not found: {binary}")
-    print(f"Development baseline executable (not installed): {binary}")
+    print(f"Development preview executable (not installed): {binary}")
 
 
 if __name__ == "__main__":
