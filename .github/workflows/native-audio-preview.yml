@@ -1,0 +1,75 @@
+name: Native audio preview
+on:
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.gitmodules'
+      - '.github/workflows/native-audio-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    name: Standalone / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Linux audio and UI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb
+      - name: MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Fetch ASIO SDK (upstream build procedure)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe --fail --location --silent --show-error -o asiosdk.zip https://www.steinberg.net/asiosdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive asiosdk.zip -DestinationPath "$env:RUNNER_TEMP/asiosdk"
+          $sdk = Get-ChildItem "$env:RUNNER_TEMP/asiosdk" -Recurse -Filter iasiodrv.h | Where-Object { $_.Directory.Name -eq 'common' } | Select-Object -First 1
+          if (-not $sdk) { throw "ASIO SDK headers missing" }
+          $path = $sdk.Directory.Parent.FullName.Replace('\', '/')
+          "ASIO_SDK_PATH=$path" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Stage upstream source and VTTRIG overrides
+        run: python native/prepare.py
+      - name: Configure Linux
+        if: runner.os == 'Linux'
+        run: >
+          cmake -S native/work/source -B native/build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/native/work/source/cmake/linux-toolchain.cmake"
+          -DBUILD_AAX=OFF -DBUILD_CLAP=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: >
+          cmake -G Ninja -S native/work/source -B native/build -DCMAKE_BUILD_TYPE=Release
+          -DASIO_SDK_PATH="$ASIO_SDK_PATH"
+          -DBUILD_AAX=OFF -DBUILD_CLAP=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
+      - name: Compile and test Linux
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a cmake --build native/build --config Release --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
+          xvfb-run -a ctest --test-dir native/build -C Release --output-on-failure --no-tests=error
+      - name: Compile and test Windows
+        if: runner.os == 'Windows'
+        run: |
+          cmake --build native/build --config Release --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
+          ctest --test-dir native/build -C Release --output-on-failure --no-tests=error

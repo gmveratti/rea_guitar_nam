@@ -1,5 +1,7 @@
 # VTTRIG 🎸
 
+> **Migração experimental de áudio:** [VTTRIG Audio Preview / base nativa TONE3000](native/README.md). A implementação abaixo continua legada até a homologação em Linux e Windows.
+
 **Modular Neural Guitar Studio**. Um pedalboard desktop com visual de amplificadores clássicos, pedais próprios padronizados, presets locais e motor nativo experimental de áudio NAM/IR. **Sem Wine e sem yabridge.**
 
 > **Fluxo atual:** escolha a interface, carregue o amplificador `.nam`, selecione o gabinete `.wav` se necessário e ligue o áudio. NAM e IR ficam separados dos pedais. Alterações do rig são preparadas em segundo plano e aplicadas automaticamente com a sessão ligada. **Hardware, latência e estabilidade ainda não estão homologados.**
