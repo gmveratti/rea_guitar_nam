@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-audio-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standalone:
     name: Standalone / ${{ matrix.os }}
@@ -18,7 +22,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +35,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb
+          sudo apt-get install -y libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb xauth
       - name: MSVC
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
@@ -48,28 +52,9 @@ jobs:
           if (-not $sdk) { throw "ASIO SDK headers missing" }
           $path = $sdk.Directory.Parent.FullName.Replace('\', '/')
           "ASIO_SDK_PATH=$path" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Stage upstream source and VTTRIG overrides
-        run: python native/prepare.py
-      - name: Configure Linux
+      - name: Build and test native preview (Linux)
         if: runner.os == 'Linux'
-        run: >
-          cmake -S native/work/source -B native/build -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/native/work/source/cmake/linux-toolchain.cmake"
-          -DBUILD_AAX=OFF -DBUILD_CLAP=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
-      - name: Configure Windows
+        run: xvfb-run -a python native/build_preview.py --jobs 2
+      - name: Build and test native preview (Windows)
         if: runner.os == 'Windows'
-        shell: bash
-        run: >
-          cmake -G Ninja -S native/work/source -B native/build -DCMAKE_BUILD_TYPE=Release
-          -DASIO_SDK_PATH="$ASIO_SDK_PATH"
-          -DBUILD_AAX=OFF -DBUILD_CLAP=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
-      - name: Compile and test Linux
-        if: runner.os == 'Linux'
-        run: |
-          xvfb-run -a cmake --build native/build --config Release --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
-          xvfb-run -a ctest --test-dir native/build -C Release --output-on-failure --no-tests=error
-      - name: Compile and test Windows
-        if: runner.os == 'Windows'
-        run: |
-          cmake --build native/build --config Release --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
-          ctest --test-dir native/build -C Release --output-on-failure --no-tests=error
+        run: python native/build_preview.py --require-asio --jobs 2

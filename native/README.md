@@ -8,12 +8,32 @@ O preview compila o standalone original (JUCE, gerenciador de dispositivos, NAM,
 
 ## Compilação local (Linux/Windows)
 
-1. `git submodule update --init --recursive`
-2. `python native/prepare.py`
-3. Siga as dependências e instruções de CMake do README upstream em `native/work/source/README.md`, usando `native/work/source` como diretório de código e `native/build` como build. No Linux, passe o toolchain de Linux do upstream; no Windows, use MSVC e `-DASIO_SDK_PATH=<SDK>` para ASIO.
-4. Desabilite formatos que não serão validados: `-DBUILD_AAX=OFF -DBUILD_CLAP=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF`.
-5. `cmake --build native/build --config Release --target TONE3000_Standalone`. O target mantém o nome interno upstream, o nome do produto é VTTRIG Audio Preview. Procure o executável em `native/build/plugin/TONE3000_artefacts/Release/Standalone`.
-6. A CI compila o standalone, DspTests e EqPinchTests no Linux e Windows. Nenhum instalador, publicação, teste visual ou release é acionado.
+Use o script único de preparação, compilação e testes, também executado pela CI.
+
+```sh
+git submodule update --init --recursive native/upstream/tone3000
+python native/build_preview.py --jobs 2
+```
+
+Linux: instale as dependências listadas em `.github/workflows/native-audio-preview.yml`.
+Em ambiente sem display, execute com `xvfb-run -a`.
+
+Windows: execute em um ambiente MSVC x64 com Ninja, CMake e Python.
+Para ASIO, obtenha o SDK oficial e passe:
+
+```powershell
+python native/build_preview.py --require-asio --asio-sdk C:/path/to/asiosdk
+```
+
+Para WASAPI sem ASIO, omita ambos os argumentos (e a variável de ambiente ASIO_SDK_PATH).
+A CI exige o SDK no Windows. Se mudar o gerador CMake, limpe `native/build`.
+
+O script verifica o gitlink, o checkout, os submódulos e o estado da árvore,
+executa `native/prepare.py`, compila o standalone e as suítes DspTests e
+EqPinchTests, roda CTest e confirma que o executável existe. O target interno
+é TONE3000_Standalone; o produto é VTTRIG Audio Preview, em
+`native/build/plugin/TONE3000_artefacts/Release/Standalone`.
+Não são produzidos instaladores nem publicados artefatos ou releases.
 
 A preparação copia o upstream em um diretório ignorado pelo Git, preserva licenças e fontes e aplica apenas substituições de contexto verificadas. Alterar a revisão exige rever as substituições e atualizar o pin. Não modifique o submódulo manualmente.
 
