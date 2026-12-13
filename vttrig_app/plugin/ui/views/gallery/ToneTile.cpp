@@ -5,6 +5,7 @@
 #include "core/Icons.h"
 #include "core/Paint.h"
 #include "core/Theme.h"
+#include "views/block/VttrigGearArtwork.h"
 
 namespace t3k::ui {
 
@@ -157,17 +158,15 @@ void ToneTile::paint(juce::Graphics& g) {
 }
 
 void ToneTile::paintOverChildren(juce::Graphics& g) {
-  if (block_.tone.isPedal() && !dropArmed()) {
-    auto b = getLocalBounds().toFloat();
-    g.setColour(juce::Colour(0xFFF59E0B).withAlpha(enabled_ ? 0.85f : 0.35f));
-    g.drawRoundedRectangle(b.reduced(1.0f), gallery::kTileCorner, 1.5f);
-    auto pill = b.removeFromBottom(22.0f).reduced(4.0f, 2.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.75f));
-    g.fillRoundedRectangle(pill, 4.0f);
-    g.setColour(enabled_ ? juce::Colour(0xFFF59E0B) : theme::kGray);
-    g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
-    g.drawText(block_.tone.title.toUpperCase(), pill.toNearestInt(),
-               juce::Justification::centred, true);
+  if (!dropArmed()) {
+    const auto gear = vttrig_art::classifyChainItem(block_);
+    vttrig_art::drawGearVisual(g, getLocalBounds().toFloat(), gear, block_.tone.title, enabled_,
+                               /*heroMode=*/false);
+    // Keep top hover chrome visible over custom gear artwork when hovered
+    if (hovered_ || travelling()) {
+      g.setColour(juce::Colours::black.withAlpha(0.45f));
+      g.fillRect(getLocalBounds().withHeight(kChromeHeight));
+    }
   }
   if (dropArmed())
     paint::dashedBorder(g, getLocalBounds().toFloat(), gallery::kTileCorner,

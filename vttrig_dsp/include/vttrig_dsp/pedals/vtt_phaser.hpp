@@ -111,8 +111,9 @@ class VttPhaserPedal final : public StereoPedal {
       fbL_ = yL;
       fbR_ = yR;
 
-      left[i] = dryL + wetMix * (yL - dryL);
-      right[i] = dryR + wetMix * (yR - dryR);
+      const float makeup = 1.0f + 0.65f * wetMix * (1.0f - wetMix);
+      left[i] = (dryL + wetMix * (yL - dryL)) * makeup;
+      right[i] = (dryR + wetMix * (yR - dryR)) * makeup;
     }
   }
 

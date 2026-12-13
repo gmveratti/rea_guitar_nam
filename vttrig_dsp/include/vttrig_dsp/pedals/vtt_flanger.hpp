@@ -98,8 +98,9 @@ class VttFlangerPedal final : public StereoPedal {
       bufR_[write_] = flushDenormal(std::tanh(dryR + fb * dR));
       write_ = (write_ + len - 1) % len;
 
-      left[i] = dryL + wetMix * (dL - dryL);
-      right[i] = dryR + wetMix * (dR - dryR);
+      const float makeup = 1.0f + 0.65f * wetMix * (1.0f - wetMix);
+      left[i] = (dryL + wetMix * (dL - dryL)) * makeup;
+      right[i] = (dryR + wetMix * (dR - dryR)) * makeup;
     }
   }
 

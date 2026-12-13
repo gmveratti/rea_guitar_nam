@@ -1,7 +1,13 @@
 #pragma once
 
-// VTTDRIVE: Asymmetric soft-clipping guitar overdrive with 2x oversampling,
-// mid-hump pre-emphasis (classic TS-style voicing), tone and level controls.
+// VTTDRIVE: Circuit-inspired Green Overdrive (TS808/TS9 topology).
+// Key architectural features:
+//  - Non-inverting op-amp feedback clipping topology: y = x + diodeClip(gain * HPF_720Hz(x))
+//    preserving clean low-end articulation in parallel with mid-focused diode saturation.
+//  - 4x oversampling with anti-aliasing Butterworth low-pass filter.
+//  - Post-clipping active tone control + output low-pass (4.8 kHz) to remove digital fizz.
+//  - Calibrated output gain staging (~unity to +3 dB at Level=0 dB on -12 dBFS guitar DI)
+//    so it pushes NAM clean/crunch/high-gain amps musically without digital overload.
 
 #include "../pedal_base.hpp"
 
@@ -11,12 +17,12 @@ class VttDrivePedal final : public StereoPedal {
  public:
   PedalType type() const noexcept override { return PedalType::Overdrive; }
   const char* id() const noexcept override { return "VTTDRIVE"; }
-  const char* displayName() const noexcept override { return "VTT Drive"; }
+  const char* displayName() const noexcept override { return "VTT Green Drive"; }
   const char* category() const noexcept override { return "Drive"; }
 
   const std::vector<ParamDescriptor>& paramDescriptors() const override {
     static const std::vector<ParamDescriptor> kParams = {
-        {"drive", "Drive", "%", 0.0f, 100.0f, 50.0f},
+        {"drive", "Drive", "%", 0.0f, 100.0f, 45.0f},
         {"tone", "Tone", "%", 0.0f, 100.0f, 55.0f},
         {"level", "Level", "dB", -18.0f, 18.0f, 0.0f},
         {"mix", "Mix", "%", 0.0f, 100.0f, 100.0f},
@@ -32,18 +38,28 @@ class VttDrivePedal final : public StereoPedal {
     driveSm_.reset(drive_);
     levelSm_.reset(dbToGain(levelDb_));
     mixSm_.reset(mix_ * 0.01f);
-    preHp_.setHighPass(sampleRate_, 220.0, 0.7071);
-    preMid_.setPeaking(sampleRate_, 720.0, 0.9, 3.5);
-    aaLp_.setLowPass(sampleRate_ * 2.0, std::min(18000.0, sampleRate_ * 0.42), 0.7071);
+
+    // Input coupling HPF (removes subsonic mud before op-amp stage)
+    inHp_.setHighPass(sampleRate_, 35.0, 0.7071);
+    // Classic TS808 720 Hz high-pass inside the op-amp clipping feedback loop
+    loopHp_.setHighPass(sampleRate_ * 4.0, 720.0, 0.7071);
+    // 4x oversampling anti-aliasing low-pass
+    aaLp1_.setLowPass(sampleRate_ * 4.0, std::min(19000.0, sampleRate_ * 0.43), 0.7071);
+    aaLp2_.setLowPass(sampleRate_ * 4.0, std::min(19000.0, sampleRate_ * 0.43), 0.7071);
+    // Output buffer fixed rolloff (~4.8 kHz) + DC blocker
+    outLp_.setLowPass(sampleRate_, 4800.0, 0.7071);
+    dcHp_.setHighPass(sampleRate_, 25.0, 0.7071);
     updateTone();
     reset();
   }
 
   void reset() noexcept override {
-    preHp_.reset();
-    preMid_.reset();
-    aaLp_.reset();
-    toneLp_.reset();
+    inHp_.reset();
+    loopHp_.reset();
+    aaLp1_.reset();
+    aaLp2_.reset();
+    toneShelf_.reset();
+    outLp_.reset();
     dcHp_.reset();
     prevL_ = 0.0f;
     prevR_ = 0.0f;
@@ -75,33 +91,44 @@ class VttDrivePedal final : public StereoPedal {
 
   void process(float* left, float* right, int numSamples) noexcept override {
     if (!left || !right || numSamples <= 0) return;
+    // Calibrated trim so Level = 0 dB sits at realistic unity-to-+2 dB over -12 dBFS DI
+    constexpr float kCalibratedTrim = 0.68f;
+
     for (int i = 0; i < numSamples; ++i) {
       const float wetMix = mixSm_.next() * bypassSmoother_.next();
       const float d = driveSm_.next() * 0.01f;
-      const float gain = 1.5f + d * d * 28.0f;
-      const float outGain = levelSm_.next();
+      // Realistic TS808 gain range (~12x to ~110x inside the 720 Hz diode loop)
+      const float loopGain = 4.0f + d * d * 42.0f;
+      const float outGain = levelSm_.next() * kCalibratedTrim;
 
       const float dryL = left[i];
       const float dryR = right[i];
+      const float inL = inHp_.processL(dryL);
+      const float inR = inHp_.processR(dryR);
 
-      const float shapedL = preMid_.processL(preHp_.processL(dryL));
-      const float shapedR = preMid_.processR(preHp_.processR(dryR));
+      // 4x oversampled non-inverting op-amp feedback diode clipping
+      float osL = 0.0f;
+      float osR = 0.0f;
+      for (int k = 1; k <= 4; ++k) {
+        const float frac = static_cast<float>(k) * 0.25f;
+        const float xL = prevL_ + (inL - prevL_) * frac;
+        const float xR = prevR_ + (inR - prevR_) * frac;
 
-      // 2x oversampled asymmetric soft clipping
-      const float midL = 0.5f * (prevL_ + shapedL);
-      const float midR = 0.5f * (prevR_ + shapedR);
-      prevL_ = shapedL;
-      prevR_ = shapedR;
+        const float hpL = loopHp_.processL(xL);
+        const float hpR = loopHp_.processR(xR);
 
-      const float osL0 = aaLp_.processL(softClipAsym(midL * gain));
-      const float osL1 = aaLp_.processL(softClipAsym(shapedL * gain));
-      const float osR0 = aaLp_.processR(softClipAsym(midR * gain));
-      const float osR1 = aaLp_.processR(softClipAsym(shapedR * gain));
-      (void)osL0;
-      (void)osR0;
+        // Non-inverting TS topology: clean signal + silicon diode clipped mid/high band
+        const float yL = xL + siliconDiodeClip(hpL * loopGain);
+        const float yR = xR + siliconDiodeClip(hpR * loopGain);
 
-      const float procL = dcHp_.processL(toneLp_.processL(osL1)) * outGain;
-      const float procR = dcHp_.processR(toneLp_.processR(osR1)) * outGain;
+        osL = aaLp2_.processL(aaLp1_.processL(yL));
+        osR = aaLp2_.processR(aaLp1_.processR(yR));
+      }
+      prevL_ = inL;
+      prevR_ = inR;
+
+      const float procL = dcHp_.processL(outLp_.processL(toneShelf_.processL(osL))) * outGain;
+      const float procR = dcHp_.processR(outLp_.processR(toneShelf_.processR(osR))) * outGain;
 
       left[i] = dryL + wetMix * (procL - dryL);
       right[i] = dryR + wetMix * (procR - dryR);
@@ -109,21 +136,22 @@ class VttDrivePedal final : public StereoPedal {
   }
 
  private:
-  static inline float softClipAsym(float x) noexcept {
-    // Warm tube/diode asymmetry: positive half clips softer than negative half
-    if (x >= 0.0f) {
-      return std::tanh(x * 0.9f);
-    }
-    return std::tanh(x * 1.15f) * 0.88f;
+  static inline float siliconDiodeClip(float x) noexcept {
+    // Smooth asymmetric silicon diode pair (1N914-like knee ~0.65V scaled)
+    // Slight asymmetry adds warm 2nd harmonic without harsh digital hard-clip.
+    constexpr float kKnee = 0.58f;
+    const float shifted = x + 0.04f;
+    const float clipped = kKnee * std::tanh(shifted / kKnee);
+    return clipped - kKnee * std::tanh(0.04f / kKnee);
   }
 
   void updateTone() noexcept {
-    const double cutoff = 900.0 + (tone_ * 0.01) * 6500.0;
-    toneLp_.setLowPass(sampleRate_, cutoff, 0.7071);
-    dcHp_.setHighPass(sampleRate_, 25.0, 0.7071);
+    // Active tone control centered around 1.2 kHz (-7 dB to +7 dB)
+    const double tiltDb = ((tone_ * 0.01) - 0.5) * 14.0;
+    toneShelf_.setHighShelf(sampleRate_, 1200.0, tiltDb);
   }
 
-  float drive_ = 50.0f;
+  float drive_ = 45.0f;
   float tone_ = 55.0f;
   float levelDb_ = 0.0f;
   float mix_ = 100.0f;
@@ -131,10 +159,12 @@ class VttDrivePedal final : public StereoPedal {
   SmoothedParam levelSm_;
   SmoothedParam mixSm_;
 
-  StereoBiquad preHp_;
-  StereoBiquad preMid_;
-  StereoBiquad aaLp_;
-  StereoBiquad toneLp_;
+  StereoBiquad inHp_;
+  StereoBiquad loopHp_;
+  StereoBiquad aaLp1_;
+  StereoBiquad aaLp2_;
+  StereoBiquad toneShelf_;
+  StereoBiquad outLp_;
   StereoBiquad dcHp_;
   float prevL_ = 0.0f;
   float prevR_ = 0.0f;

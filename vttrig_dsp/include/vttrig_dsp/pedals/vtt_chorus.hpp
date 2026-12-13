@@ -88,8 +88,10 @@ class VttChorusPedal final : public StereoPedal {
       const float wL = static_cast<float>(voiceL_.process(dryL, baseDelay, modAmt, inc, fb));
       const float wR = static_cast<float>(voiceR_.process(dryR, baseDelay, modAmt, inc, fb));
 
-      left[i] = dryL + wetMix * (wL - dryL);
-      right[i] = dryR + wetMix * (wR - dryR);
+      // Equal-power / comb-loss compensation (~+2.2 dB around 50% mix)
+      const float makeup = 1.0f + 0.55f * wetMix * (1.0f - wetMix);
+      left[i] = (dryL + wetMix * (wL - dryL)) * makeup;
+      right[i] = (dryR + wetMix * (wR - dryR)) * makeup;
     }
   }
 

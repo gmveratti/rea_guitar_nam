@@ -32,32 +32,33 @@ inline constexpr int faceplateChromeLift(int secondaryKnobSize) {
   return -(kKnobLabelGap + 14 + secondaryKnobSize / 2 - kIconBoxSize / 2);
 }
 
-inline const juce::Colour kBrandBlue{0xff0000ff};
-inline const juce::Colour kBrandYellow{0xffffff00};
-inline const juce::Colour kBrandRed{0xffff0000};
+// VTTRIG studio dark palette: warm graphite surfaces and amber/gold accents.
+inline const juce::Colour kBrandBlue{0xfff59e0b};
+inline const juce::Colour kBrandYellow{0xfffbbf24};
+inline const juce::Colour kBrandRed{0xffef4444};
 // Inline doc / "Learn More" links in settings.
-inline const juce::Colour kLinkBlue{0xff40a6ff};
+inline const juce::Colour kLinkBlue{0xfff59e0b};
 
-inline const juce::Colour kWhite{0xffffffff};
-inline const juce::Colour kBlack{0xff000000};
+inline const juce::Colour kWhite{0xfff8fafc};
+inline const juce::Colour kBlack{0xff0e1116};
 
 // rgba(235, 235, 245, a) family: primary muted text, secondary labels,
 // pressed/active fill.
-inline const juce::Colour kMuted = juce::Colour(235, 235, 245).withAlpha(0.60f);
-inline const juce::Colour kSubtle = juce::Colour(235, 235, 245).withAlpha(0.40f);
-inline const juce::Colour kHighlight = juce::Colour(235, 235, 245).withAlpha(0.18f);
+inline const juce::Colour kMuted = juce::Colour(226, 232, 240).withAlpha(0.65f);
+inline const juce::Colour kSubtle = juce::Colour(226, 232, 240).withAlpha(0.42f);
+inline const juce::Colour kHighlight = juce::Colour(245, 158, 11).withAlpha(0.18f);
 // Disabled/idle icon gray.
-inline const juce::Colour kGray{0xff8d8d93};
+inline const juce::Colour kGray{0xff94a3b8};
 // Hairline used by every card/section/segment border (1px).
-inline const juce::Colour kBorder = juce::Colour(84, 84, 88).withAlpha(0.65f);
+inline const juce::Colour kBorder = juce::Colour(71, 85, 105).withAlpha(0.55f);
 // Card body background / raised chrome.
-inline const juce::Colour kSurface{0xff151517};
-inline const juce::Colour kSurfaceRaised{0xff1c1c1e};
+inline const juce::Colour kSurface{0xff161b22};
+inline const juce::Colour kSurfaceRaised{0xff1f2631};
 // Shared fill behind LITE/FULL and the EQ view switcher.
-inline const juce::Colour kSegmentedTrack = juce::Colour(120, 120, 128).withAlpha(0.36f);
-// Floating panels (popovers, menus, the image deck): #141416, hairline
+inline const juce::Colour kSegmentedTrack = juce::Colour(100, 116, 139).withAlpha(0.32f);
+// Floating panels (popovers, menus, the image deck): #131820, hairline
 // border, 14px corners.
-inline const juce::Colour kPanelBg{0xff141416};
+inline const juce::Colour kPanelBg{0xff131820};
 inline constexpr float kPanelCorner = 14.0f;
 
 }  // namespace t3k::ui::theme

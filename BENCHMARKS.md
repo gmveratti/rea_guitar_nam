@@ -2,26 +2,26 @@
 
 **Ambiente:** Windows x64, MSVC 19.44 (`/std:c++20 /O2`), 48 kHz, 128 samples/bloco (orçamento em tempo real = **2666.67 µs/bloco**), 4000 iterações (~10.67 s de áudio contínuo por pedal, após 100 blocos de warmup).
 
-## 1. Biblioteca Modular `vttrig_dsp` (Processamento Estéreo)
+## 1. Biblioteca Modular `vttrig_dsp` (Fase II — 4x Oversampling nos Drives, Processamento Estéreo)
 
 | Módulo | Média (µs/bloco) | Carga RT (% de 1 core) | Notas |
 |---|---:|---:|---|
-| `VTTGATE` | 3.13 µs | 0.118% | Detector band-pass estéreo + histerese |
-| `VTTBOOST` | 3.20 µs | 0.120% | High-pass + High-shelf + ganho limpo |
-| `VTTTREMOLO` | 4.90 µs | 0.184% | LFO multi-forma + stereo phase |
-| `VTTEQ` | 6.21 µs | 0.233% | 5 bandas RBJ biquad estéreo |
-| `VTTDELAY` | 6.29 µs | 0.236% | Delay estéreo com interpolação + LP + saturação |
-| `VTTCHORUS` | 8.20 µs | 0.307% | DaisySP 2 vozes estéreo |
-| `VTTCOMP` | 10.97 µs | 0.411% | Airwindows ButterComp2 estéreo (float64 interno) |
-| `VTTFLANGER` | 11.01 µs | 0.413% | Delay curto modulado estéreo |
-| `VTTSUSTAIN` | 11.59 µs | 0.435% | Airwindows Pressure5 estéreo (float64 interno) |
-| `VTTDRIVE` | 11.97 µs | 0.449% | Waveshaping assimétrico **2x oversampled** |
-| `VTTWAH` | 12.10 µs | 0.454% | TPT SVF ressonante + envelope auto-wah |
-| `VTTFUZZ` | 13.19 µs | 0.495% | Transistor fuzz + sag **2x oversampled** |
-| `VTTDISTORTION` | 16.18 µs | 0.607% | Hard clipping **2x oversampled** + tone stack 3 bandas |
-| `VTTPHASER` | 21.50 µs | 0.806% | 4/6 estágios all-pass em quadratura |
-| `VTTREVERB` | 46.26 µs | 1.735% | 4 combs + 4 all-pass estéreo + pre-delay |
-| **ALL 15 SERIAL** | **186.70 µs** | **7.001%** | **93% de folga de CPU restante para NAM + IR** |
+| `VTTBOOST` | 5.42 µs | 0.203% | High-pass + High-shelf + ganho limpo |
+| `VTTTREMOLO` | 6.09 µs | 0.229% | LFO multi-forma + stereo phase |
+| `VTTDELAY` | 6.20 µs | 0.232% | Delay estéreo com interpolação + LP + saturação + trails |
+| `VTTGATE` | 7.17 µs | 0.269% | Detector band-pass estéreo + histerese |
+| `VTTEQ` | 11.32 µs | 0.425% | 5 bandas RBJ biquad estéreo |
+| `VTTCHORUS` | 15.90 µs | 0.596% | DaisySP 2 vozes estéreo + comb makeup |
+| `VTTCOMP` | 19.80 µs | 0.743% | Airwindows ButterComp2 estéreo (float64 interno) |
+| `VTTWAH` | 22.28 µs | 0.836% | TPT SVF ressonante + envelope auto-wah |
+| `VTTSUSTAIN` | 22.35 µs | 0.838% | Airwindows Pressure5 estéreo (float64 interno) |
+| `VTTFLANGER` | 25.31 µs | 0.949% | Delay curto modulado estéreo + comb makeup |
+| `VTTPHASER` | 33.48 µs | 1.256% | 4/6 estágios all-pass em quadratura + comb makeup |
+| `VTTREVERB` | 45.64 µs | 1.711% | 4 combs + 4 all-pass estéreo + pre-delay + trails |
+| `VTTDISTORTION` | 64.85 µs | 2.432% | **Pro Co RAT (LM308 slew + hard diodes, 4x OS)** |
+| `VTTFUZZ` | 66.96 µs | 2.511% | **Big Muff (cascata + mid-scoop tone stack, 4x OS)** |
+| `VTTDRIVE` | 103.64 µs | 3.886% | **TS808 (non-inverting op-amp loop + 720Hz HPF, 4x OS)** |
+| **ALL 15 SERIAL** | **456.41 µs** | **17.115%** | **83% de folga de CPU restante para NAM + IR** |
 
 ## 2. Motor Neural Amp Modeler (NAM A1 Core + NAM A2 SIMD `nam-a2-engine`)
 

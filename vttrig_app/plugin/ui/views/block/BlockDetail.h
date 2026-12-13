@@ -55,6 +55,8 @@ private:
   std::unique_ptr<DragScroller> scroller_;
   juce::Component column_;
   std::unique_ptr<BackLink> back_;
+  class GearHeroStage;
+  std::unique_ptr<GearHeroStage> gearHero_;
   std::unique_ptr<BlockCard> card_;
   class PedalParamsPanel;
   std::unique_ptr<PedalParamsPanel> pedalPanel_;
