@@ -117,6 +117,11 @@ void testAudibleEffectProcessing() {
     pedal->prepare(sr, 128);
     if (entry.type == PedalType::Eq) {
       pedal->setParameter("band3", 9.0f);
+    } else if (entry.type == PedalType::Gate) {
+      // Set threshold above the -12 dB test sine so the gate actively attenuates it
+      pedal->setParameter("threshold", -6.0f);
+      pedal->setParameter("hold", 0.0f);
+      pedal->setParameter("release", 15.0f);
     }
     std::vector<float> L = dryL, R = dryR;
     for (int off = 0; off < n; off += 128) {

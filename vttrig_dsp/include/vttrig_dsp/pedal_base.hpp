@@ -59,6 +59,48 @@ inline float clampFinite(float v, float lo, float hi) noexcept {
   return std::clamp(v, lo, hi);
 }
 
+// Realtime-safe exact linear ramp (zero allocations, click-free, reaches exact target).
+class LinearRamp {
+ public:
+  void prepare(double sampleRate, double rampMs = 10.0) noexcept {
+    sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 48000.0;
+    rampSamples_ = std::max(1, static_cast<int>(std::llround((rampMs * 0.001) * sampleRate_)));
+  }
+
+  void reset(float value) noexcept {
+    current_ = value;
+    target_ = value;
+    step_ = 0.0f;
+    remaining_ = 0;
+  }
+
+  void setTarget(float value) noexcept {
+    if (std::abs(value - target_) < 1.0e-7f) return;
+    target_ = value;
+    step_ = (target_ - current_) / static_cast<float>(rampSamples_);
+    remaining_ = rampSamples_;
+  }
+
+  float getCurrent() const noexcept { return current_; }
+
+  float next() noexcept {
+    if (remaining_ > 0) {
+      current_ += step_;
+      --remaining_;
+      if (remaining_ == 0) current_ = target_;
+    }
+    return current_;
+  }
+
+ private:
+  double sampleRate_ = 48000.0;
+  int rampSamples_ = 480;
+  float current_ = 0.0f;
+  float target_ = 0.0f;
+  float step_ = 0.0f;
+  int remaining_ = 0;
+};
+
 // Realtime-safe one-pole parameter smoother (zero allocations, click-free).
 class SmoothedParam {
  public:
@@ -225,7 +267,7 @@ class StereoPedal {
   double sampleRate_ = 48000.0;
   int maxBlockSize_ = 512;
   bool bypassed_ = false;
-  SmoothedParam bypassSmoother_;
+  LinearRamp bypassSmoother_;
 };
 
 }  // namespace vttrig::dsp
