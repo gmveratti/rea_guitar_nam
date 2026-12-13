@@ -37,6 +37,15 @@ Não são produzidos instaladores nem publicados artefatos ou releases.
 
 A preparação copia o upstream em um diretório ignorado pelo Git, preserva licenças e fontes e aplica apenas substituições de contexto verificadas. Alterar a revisão exige rever as substituições e atualizar o pin. Não modifique o submódulo manualmente.
 
+## Executar e diagnosticar no hardware
+
+Depois de compilar, execute `python native/preview_session.py run`.
+No Linux, `--pipewire-jack` permite escolher explicitamente o wrapper
+PipeWire JACK. `python native/preview_session.py doctor` coleta informações
+locais de dispositivos sem iniciar o áudio ou alterar o sistema.
+Veja o [roteiro de homologação física](HARDWARE_TEST.md) para separar
+problemas de saída, entrada, NAM, buffer e reabertura.
+
 ## Gate de aceitação antes de portar a pedalboard
 
 - [ ] Linux: JACK/PipeWire, ALSA compartilhado quando disponível; dispositivo selecionável, entrada correta, par de saída e teste sonoro.
