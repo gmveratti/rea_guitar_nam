@@ -244,11 +244,16 @@ juce::var stashLocalBytes(const juce::String& filename, juce::MemoryOutputStream
       const auto* bytes = static_cast<const char*>(decoded.getData());
       const nlohmann::json config = nlohmann::json::parse(bytes, bytes + decoded.getDataSize());
       // VTTRIG supports both NAM A1 (WaveNet/LSTM/ConvNet/Linear) and NAM A2 (Lite/Full/SlimmableContainer).
-      const bool validNam = config.is_object() && config.contains("architecture") &&
-                            config["architecture"].is_string() &&
-                            (config.contains("weights") || config.contains("config"));
-      if (!validNam)
-        return fail("Not a valid NAM A1/A2 file");
+      const bool hasArch = config.is_object() && config.contains("architecture") &&
+                           config["architecture"].is_string();
+      const bool hasWeights =
+          config.contains("weights") && config["weights"].is_array() && !config["weights"].empty();
+      const bool hasSubmodels = config.contains("config") && config["config"].is_object() &&
+                                config["config"].contains("submodels") &&
+                                config["config"]["submodels"].is_array() &&
+                                !config["config"]["submodels"].empty();
+      if (!hasArch || (!hasWeights && !hasSubmodels))
+        return fail("Not a valid NAM file");
       const bool isA2 = namConfigIsA2(config);
       juce::Logger::writeToLog("[LocalLoad] " + filename + " validated as NAM " +
                                (isA2 ? "A2 (SIMD)" : "A1 (Core)"));

@@ -239,7 +239,23 @@ void TONE3000Processor::applyBlockSettings(ChainBlock& block, const juce::ValueT
       block.pedalTypeId = savedType;
       block.pedal = vttrig::dsp::createPedalById(savedType);
       if (block.pedal != nullptr) {
-        block.pedal->prepare(chainSampleRate(), chainDomainBlockSize());
+        const double rate = chainSampleRate();
+        const int bs = chainDomainBlockSize();
+        block.pedal->prepare(rate, bs);
+        block.pedalMonoScratch.assign(static_cast<size_t>(std::max(1, bs)), 0.0f);
+        block.wetFadeGain.reset(rate, kWetFadeSeconds);
+        block.wetFadeGain.setCurrentAndTargetValue(block.enabled ? 1.0f : 0.0f);
+        block.swapWetMuteGain.reset(rate, kSwitchFadeSeconds);
+        block.swapWetMuteGain.setCurrentAndTargetValue(1.0f);
+        auto* toneObj = new juce::DynamicObject();
+        toneObj->setProperty("id", 0);
+        toneObj->setProperty("title", juce::String(block.pedal->displayName()));
+        toneObj->setProperty("format", "pedal");
+        toneObj->setProperty("gear", "pedal");
+        toneObj->setProperty("pedalTypeId", juce::String(block.pedalTypeId));
+        block.toneVar = juce::var(toneObj);
+        block.toneJson = juce::JSON::toString(block.toneVar);
+        block.toneSummary = block.toneVar;
       }
     }
     if (block.pedal != nullptr) {

@@ -262,6 +262,7 @@ struct ChainBlock {
   // VTTPHASER, VTTTREMOLO, VTTDELAY, VTTREVERB).
   std::string pedalTypeId;
   std::unique_ptr<vttrig::dsp::StereoPedal> pedal;
+  std::vector<float> pedalMonoScratch;
 
   // IR-specific processing.
   // convolverMono: IR channel 0 loaded with Stereo::no; applies the same (left) kernel to

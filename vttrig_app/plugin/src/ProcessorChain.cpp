@@ -1989,6 +1989,7 @@ std::string TONE3000Processor::addPedalBlock(const std::string& pedalTypeId,
   auto block = std::make_unique<ChainBlock>(blockId, ChainBlockType::PEDAL);
   block->pedalTypeId = pedalTypeId;
   block->pedal = std::move(pedalInstance);
+  block->pedalMonoScratch.assign(static_cast<size_t>(std::max(1, blockSize)), 0.0f);
   block->loaded = true;
   block->enabled = true;
   block->wetFadeGain.reset(rate, kWetFadeSeconds);
@@ -2036,7 +2037,7 @@ std::string TONE3000Processor::addPedalBlock(const std::string& pedalTypeId,
     } else {
       chain.push_back(std::move(block));
     }
-    normalizeAllLaneInserts();
+    alignLaneLengths();
     bumpChainRevision();
   }
 

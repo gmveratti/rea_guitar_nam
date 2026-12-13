@@ -144,7 +144,7 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
 
     applyBlockSettings(*block, blockState);
 
-    if (type == ChainBlockType::INSERT) {
+    if (type == ChainBlockType::INSERT || type == ChainBlockType::PEDAL) {
       target.push_back(std::move(block));
       continue;
     }

@@ -28,6 +28,7 @@ bool bufferAllFinite(const juce::AudioBuffer<float>& buf) {
 
 TEST(VttrigPedalChainTest, FullPedalChainProcessesAudioAndPersistsState) {
   TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000.0, 128);
   proc.prepareToPlay(48000.0, 128);
 
   const std::string gateId = proc.addPedalBlock("VTTGATE");
@@ -55,7 +56,13 @@ TEST(VttrigPedalChainTest, FullPedalChainProcessesAudioAndPersistsState) {
     auto dry = makeSineBuffer(2, 128, 48000.0, 220.0, 0.35f);
     auto wet = dry;
     proc.processBlock(wet, midi);
-    ASSERT_TRUE(bufferAllFinite(wet));
+    for (int ch = 0; ch < wet.getNumChannels(); ++ch) {
+      for (int i = 0; i < wet.getNumSamples(); ++i) {
+        ASSERT_TRUE(std::isfinite(wet.getSample(ch, i)))
+            << "Non-finite at block=" << b << " ch=" << ch << " sample=" << i
+            << " val=" << wet.getSample(ch, i);
+      }
+    }
     for (int i = 0; i < 128; ++i) {
       maxDiff = std::max(maxDiff, std::abs(wet.getSample(0, i) - dry.getSample(0, i)));
     }
@@ -68,6 +75,7 @@ TEST(VttrigPedalChainTest, FullPedalChainProcessesAudioAndPersistsState) {
   ASSERT_GT(state.getSize(), 0u);
 
   TONE3000Processor restored;
+  restored.setPlayConfigDetails(2, 2, 48000.0, 128);
   restored.prepareToPlay(48000.0, 128);
   restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
 
@@ -75,6 +83,7 @@ TEST(VttrigPedalChainTest, FullPedalChainProcessesAudioAndPersistsState) {
   EXPECT_FLOAT_EQ(restored.getPedalParameter(delayId, "time"), 120.0f);
 
   // Process audio through restored processor at 44.1 kHz (tests Lanczos resampling boundary + pedals)
+  restored.setPlayConfigDetails(2, 2, 44100.0, 128);
   restored.prepareToPlay(44100.0, 128);
   for (int b = 0; b < 10; ++b) {
     auto buf = makeSineBuffer(2, 128, 44100.0, 330.0, 0.25f);

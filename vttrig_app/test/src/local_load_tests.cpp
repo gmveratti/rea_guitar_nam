@@ -177,7 +177,7 @@ TEST(LocalLoadTest, RejectsBadFilesAndSkipsThemInFolders) {
   const juce::String lstm = R"({"version":"0.5.4","architecture":"LSTM","config":{}})";
   const juce::String lstm64 = juce::Base64::toBase64(lstm.toRawUTF8(), lstm.getNumBytesAsUTF8());
   juce::var res = proc.loadLocalTone("model", filesOf({fileEntry("model.nam", lstm64)}));
-  EXPECT_EQ(res["error"].toString(), juce::String("Only A2 NAM files are supported"));
+  EXPECT_EQ(res["error"].toString(), juce::String("Not a valid NAM file"));
 
   res = proc.loadLocalTone("bad", filesOf({fileEntry("bad.wav", juce::Base64::toBase64("x", 1))}));
   EXPECT_EQ(res["error"].toString(), juce::String("Not a valid WAV file"));

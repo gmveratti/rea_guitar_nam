@@ -31,8 +31,9 @@ Todos os repositórios obrigatórios e auxiliares foram clonados com seus histó
    - Teste de integração `vttrig_pedal_chain_tests.cpp` adicionado à suíte `DspTests`.
    - Workflow de CI multiplataforma Windows (ASIO + WASAPI) e Linux (JACK + PipeWire + ALSA) em `.github/workflows/vttrig-native.yml`.
 
-## 3. Estado Atual do Ambiente de Compilação (Windows)
+## 3. Estado Atual do Build e Validação (Windows x64)
 
-- Compilador MSVC (`cl.exe` 14.44) instalado.
-- **Em andamento:** Instalação do Windows 11 SDK 10.0.26100 (`winsdksetup.exe` dentro do Visual Studio 2022 Build Tools), seguida pela conclusão de `CMake`, `Ninja` e `Python 3.12` via `winget`.
-- Assim que o Windows SDK concluir, executaremos a compilação completa e todos os testes/benchmarks.
+- **Build reproduzível validado:** `VTTRIG.exe` (Release x64, ~17 MB, CRT estático `/MT`, **Steinberg ASIO SDK + WASAPI Exclusive/Shared** habilitados) compilado e copiado para `../builds/VTTRIG.exe`.
+- **Testes automatizados:** **369 / 369 aprovados (100%)** via `ctest` (`vttrig_dsp_all_pedals`, `VttrigPedalChainTest`, `LocalLoadTest`, todos os `DspTests` e `EqPinchTests`), além de validação real de **NAM A1 WaveNet**, **NAM A1 LSTM** e **NAM A2 SIMD** em `vttrig_nam_validation.exe`.
+- **Benchmarks de CPU:** Todos os 15 pedais `vttrig_dsp` em série consomem **186.70 µs/bloco (7.00% RT)** e `NAM A2 SIMD` consome **~71–86 µs/bloco (~2.7–3.2% RT)** a 48 kHz / 128 samples.
+- **Pendências externas ao ambiente:** Teste presencial com guitarra/interface física (ASIO/WASAPI e JACK/PipeWire/ALSA), build binário em host Linux/CI, e login OAuth com a conta TONE3000 do usuário.

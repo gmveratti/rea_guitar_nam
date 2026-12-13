@@ -638,6 +638,7 @@ void TONE3000Processor::prepareChain(std::vector<std::unique_ptr<ChainBlock>>& b
       }
     } else if (block->type == ChainBlockType::PEDAL && block->pedal != nullptr) {
       block->pedal->prepare(chainRate, domainBlockSize);
+      block->pedalMonoScratch.assign(static_cast<size_t>(std::max(1, domainBlockSize)), 0.0f);
       DBG("VTTRIG pedal prepared for block: " << block->id << " (" << block->pedalTypeId << ")");
     } else if (block->type == ChainBlockType::IR && block->convolverMono != nullptr) {
       // Convolvers always run at the base rate behind the block's island
@@ -1437,8 +1438,12 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
       }
     } else if (block->type == ChainBlockType::PEDAL && block->pedal != nullptr) {
       auto* leftPtr = buffer.getWritePointer(0);
-      auto* rightPtr = numChannels > 1 ? buffer.getWritePointer(1) : leftPtr;
-      block->pedal->process(leftPtr, rightPtr, numSamples);
+      if (numChannels > 1) {
+        block->pedal->process(leftPtr, buffer.getWritePointer(1), numSamples);
+      } else if (static_cast<int>(block->pedalMonoScratch.size()) >= numSamples) {
+        std::copy_n(leftPtr, numSamples, block->pedalMonoScratch.data());
+        block->pedal->process(leftPtr, block->pedalMonoScratch.data(), numSamples);
+      }
     } else if (block->type == ChainBlockType::IR && block->convolverMono != nullptr) {
       // IR Processing.
       try {
