@@ -40,11 +40,14 @@ class VttDistortionPedal final : public StereoPedal {
 
     preHp_.setHighPass(sampleRate_, 65.0, 0.7071);
     preMidPush_.setPeaking(sampleRate_, 1500.0, 0.85, 4.5);
-    aaLp1_.setLowPass(sampleRate_ * 4.0, std::min(18000.0, sampleRate_ * 0.42), 0.7071);
-    aaLp2_.setLowPass(sampleRate_ * 4.0, std::min(18000.0, sampleRate_ * 0.42), 0.7071);
+    // 6th-order Butterworth anti-aliasing decimation filter at 0.35 * fs (strong >35 dB rejection at Nyquist)
+    const double aaCut = std::min(16500.0, sampleRate_ * 0.35);
+    aaLp1_.setLowPass(sampleRate_ * 4.0, aaCut, 0.5176);
+    aaLp2_.setLowPass(sampleRate_ * 4.0, aaCut, 0.7071);
+    aaLp3_.setLowPass(sampleRate_ * 4.0, aaCut, 1.9319);
     dcHp_.setHighPass(sampleRate_, 28.0, 0.7071);
-    // Max slew per 4x oversampled sample (models LM308 ~0.3 V/us scaled to audio domain)
-    maxSlewPerOsSample_ = static_cast<float>(9500.0 / (sampleRate_ * 4.0));
+    // Smooth LM308 differential-pair slew rate limit per 4x oversampled sample
+    maxSlewPerOsSample_ = static_cast<float>(11000.0 / (sampleRate_ * 4.0));
     updateToneStack();
     reset();
   }
@@ -54,6 +57,7 @@ class VttDistortionPedal final : public StereoPedal {
     preMidPush_.reset();
     aaLp1_.reset();
     aaLp2_.reset();
+    aaLp3_.reset();
     bassEq_.reset();
     midEq_.reset();
     filterLp_.reset();
@@ -98,7 +102,8 @@ class VttDistortionPedal final : public StereoPedal {
     for (int i = 0; i < numSamples; ++i) {
       const float wetMix = bypassSmoother_.next();
       const float g = gainSm_.next() * 0.01f;
-      const float drive = 3.0f + g * g * 85.0f;
+      // Musical progressive taper (clean-ish crunch at 25%, classic RAT grind at 60%, full saturation at 95%)
+      const float drive = 1.2f + std::pow(g, 2.35f) * 65.0f;
       const float outGain = levelSm_.next() * kCalibratedTrim;
 
       const float dryL = left[i];
@@ -113,15 +118,17 @@ class VttDistortionPedal final : public StereoPedal {
         const float targetL = (prevInL_ + (inL - prevInL_) * frac) * drive;
         const float targetR = (prevInR_ + (inR - prevInR_) * frac) * drive;
 
-        // LM308 slew-rate limiter
-        slewL_ += std::clamp(targetL - slewL_, -maxSlewPerOsSample_, maxSlewPerOsSample_);
-        slewR_ += std::clamp(targetR - slewR_, -maxSlewPerOsSample_, maxSlewPerOsSample_);
+        // Smooth LM308 differential-pair slew limiter (avoids hard-corner derivative aliasing)
+        const float dL = targetL - slewL_;
+        const float dR = targetR - slewR_;
+        slewL_ += maxSlewPerOsSample_ * std::tanh(dL / maxSlewPerOsSample_);
+        slewR_ += maxSlewPerOsSample_ * std::tanh(dR / maxSlewPerOsSample_);
 
         const float clipL = hardDiodeClip(slewL_);
         const float clipR = hardDiodeClip(slewR_);
 
-        osL = aaLp2_.processL(aaLp1_.processL(clipL));
-        osR = aaLp2_.processR(aaLp1_.processR(clipR));
+        osL = aaLp3_.processL(aaLp2_.processL(aaLp1_.processL(clipL)));
+        osR = aaLp3_.processR(aaLp2_.processR(aaLp1_.processR(clipR)));
       }
       prevInL_ = inL;
       prevInR_ = inR;
@@ -169,6 +176,7 @@ class VttDistortionPedal final : public StereoPedal {
   StereoBiquad preMidPush_;
   StereoBiquad aaLp1_;
   StereoBiquad aaLp2_;
+  StereoBiquad aaLp3_;
   StereoBiquad bassEq_;
   StereoBiquad midEq_;
   StereoBiquad filterLp_;

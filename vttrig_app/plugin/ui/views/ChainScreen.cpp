@@ -4,12 +4,19 @@
 
 namespace t3k::ui {
 
-ChainScreen::ChainScreen(Services& services) : services_(services), gallery_(services) {
+ChainScreen::ChainScreen(Services& services)
+    : services_(services), studio_(services), gallery_(services) {
+  studio_.onOpenFullInspector = [this](const std::string& id) { openDetail(id); };
+  studio_.onOpenTone3000Browser = [this](ChainSide side, const std::string& id) {
+    if (onSelectTone) onSelectTone(side, id);
+  };
+  addAndMakeVisible(studio_);
+
   gallery_.onOpenBlock = [this](const std::string& id) { openDetail(id); };
   gallery_.onSelectTone = [this](ChainSide side, const std::string& id) {
     if (onSelectTone) onSelectTone(side, id);
   };
-  addAndMakeVisible(gallery_);
+  addChildComponent(gallery_);
 
   // Reopen the card a swap / OAuth round trip left behind, unless its block
   // is gone (the chain changed underneath the round trip).
@@ -40,6 +47,7 @@ void ChainScreen::openDetail(const std::string& blockId) {
     if (onSelectTone) onSelectTone(services_.chain.state().sideOf(id).value_or(ChainSide::left), id);
   };
   addAndMakeVisible(*detail_);
+  studio_.setVisible(false);
   gallery_.setVisible(false);
   resized();
 }
@@ -57,9 +65,10 @@ void ChainScreen::closeDetail() {
   const bool focusInside = detail_->hasKeyboardFocus(true);
   const auto blockId = detail_->blockId();
   detail_.reset();
-  gallery_.setVisible(true);
+  studio_.setVisible(true);
+  gallery_.setVisible(false);
   resized();
-  if (focusInside) gallery_.focusTile(blockId);
+  if (focusInside) studio_.grabKeyboardFocus();
 }
 
 void ChainScreen::returnToGallery() {
@@ -68,6 +77,7 @@ void ChainScreen::returnToGallery() {
 }
 
 void ChainScreen::resized() {
+  studio_.setBounds(getLocalBounds());
   gallery_.setBounds(getLocalBounds());
   if (detail_) detail_->setBounds(getLocalBounds());
 }

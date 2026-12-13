@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/Fonts.h"
+#include "views/VttrigStudioView.h"
 
 namespace t3k::ui {
 
@@ -129,6 +130,89 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
   // Separates a crash inside PluginRoot's construction (log stops at "Fonts
   // ready") from one in the host's window attach (stops here).
   trace("Constructed: " + juce::String(getWidth()) + "x" + juce::String(getHeight()));
+
+  // Optional automated visual-validation hook (--vttrig-snapshot <outDir>).
+  // Inactive during normal execution.
+  const auto args = juce::JUCEApplicationBase::getCommandLineParameterArray();
+  const int snapIdx = args.indexOf("--vttrig-snapshot");
+  if (snapIdx >= 0 && snapIdx + 1 < args.size()) {
+    const juce::File outDir(args[snapIdx + 1]);
+    juce::Timer::callAfterDelay(350, [safe = juce::Component::SafePointer<NativeEditor>(this), outDir] {
+      if (safe == nullptr) return;
+      outDir.createDirectory();
+      auto savePng = [&](const juce::String& name) {
+        auto img = safe->createComponentSnapshot(safe->getLocalBounds(), true, 1.0f);
+        juce::PNGImageFormat png;
+        juce::FileOutputStream os(outDir.getChildFile(name));
+        if (os.openedOk()) {
+          os.setPosition(0);
+          os.truncate();
+          png.writeImageToStream(img, os);
+        }
+      };
+      std::function<VttrigStudioView*(juce::Component*)> findStudio =
+          [&](juce::Component* c) -> VttrigStudioView* {
+        if (c == nullptr) return nullptr;
+        if (auto* v = dynamic_cast<VttrigStudioView*>(c)) return v;
+        for (int i = 0; i < c->getNumChildComponents(); ++i)
+          if (auto* f = findStudio(c->getChildComponent(i))) return f;
+        return nullptr;
+      };
+      auto makeToneJson = [](const char* id, const char* title, const char* gear,
+                             const juce::String& filePath) {
+        auto obj = std::make_unique<juce::DynamicObject>();
+        obj->setProperty("id", juce::String(id));
+        obj->setProperty("title", juce::String(title));
+        obj->setProperty("gear", juce::String(gear));
+        obj->setProperty("model_file_path", filePath);
+        return juce::JSON::toString(juce::var(obj.release()), true).toStdString();
+      };
+
+      // 1. Default startup state
+      savePng("00_startup_studio.png");
+
+      // 2. Populate realistic multi-gear rig using real local .nam & .wav files
+      const juce::String testDir =
+          "C:/Users/gmveratti/Documents/vttrig/rea_guitar_nam/vttrig_app/test/files/";
+      auto& proc = safe->processor_;
+      const std::string driveId = proc.addPedalBlock("VTTDRIVE", "");
+      const auto cabRes = proc.loadLocalTonePath(juce::File(testDir + "cab-ir-test.wav"), "");
+      const std::string cabId = cabRes["blockId"].toString().toStdString();
+      const auto comboRes = proc.loadLocalTonePath(juce::File(testDir + "a2-amp-cab-test.nam"), "");
+      const std::string comboId = comboRes["blockId"].toString().toStdString();
+      proc.addPedalBlock("VTTDELAY", "");
+      proc.addPedalBlock("VTTREVERB", "");
+
+      if (auto* studio = findStudio(safe.getComponent())) {
+        studio->refreshNow();
+        // Find any restored Marshall/Amp head block in the chain
+        std::string ampId;
+        for (const auto& item : safe->services_.chain.state().lane(ChainSide::left)) {
+          if (!item.isInsert && !item.tone.isPedal() && item.blockId != cabId && item.blockId != comboId) {
+            ampId = item.blockId;
+            break;
+          }
+        }
+        if (!driveId.empty()) {
+          studio->selectBlock(driveId);
+          savePng("01_stage_pedal_drive.png");
+        }
+        if (!ampId.empty()) {
+          studio->selectBlock(ampId);
+          savePng("02_stage_amp_head.png");
+        }
+        if (!cabId.empty()) {
+          studio->selectBlock(cabId);
+          savePng("03_stage_cab_4x12.png");
+        }
+        if (!comboId.empty()) {
+          studio->selectBlock(comboId);
+          savePng("04_stage_amp_combo.png");
+        }
+      }
+      if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit();
+    });
+  }
 }
 
 NativeEditor::~NativeEditor() { stopTimer(); }

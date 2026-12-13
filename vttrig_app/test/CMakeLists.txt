@@ -159,3 +159,70 @@ include(GoogleTest)
 # the whole binary while the rest of the build competes for the cores; that
 # takes about as long as CMake's default 5 s allowance.
 gtest_discover_tests(DspTests DISCOVERY_TIMEOUT 60)
+
+# Full-rig real-engine performance benchmark (TONE3000Processor + NAM A2 + IR + vttrig_dsp)
+juce_add_console_app(VttrigFullRigBench PRODUCT_NAME "VttrigFullRigBench")
+
+target_sources(VttrigFullRigBench PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../benchmarks/vttrig_full_rig_bench.cpp
+    ../plugin/src/AppData.cpp
+    ../plugin/src/AutoOffset.cpp
+    ../plugin/src/BlockEq.cpp
+    ../plugin/src/BlockSpectrum.cpp
+    ../plugin/src/ContentHash.cpp
+    ../plugin/src/LegacyParamIds.cpp
+    ../plugin/src/MidiMapper.cpp
+    ../plugin/src/NamEngine.cpp
+    ../plugin/src/PresetFile.cpp
+    ../plugin/src/PresetBackup.cpp
+    ../plugin/src/PresetManager.cpp
+    ../plugin/src/Processor.cpp
+    ../plugin/src/ProcessorChain.cpp
+    ../plugin/src/ProcessorHistory.cpp
+    ../plugin/src/ProcessorModelLoader.cpp
+    ../plugin/src/ProcessorPresets.cpp
+    ../plugin/src/ProcessorState.cpp
+    ../plugin/src/Spread.cpp
+    ../plugin/src/StandaloneStateAutosave.cpp
+    ../plugin/src/PitchShift.cpp
+    ../plugin/src/StereoOffset.cpp
+    ../plugin/src/TunerDetector.cpp
+)
+
+target_include_directories(VttrigFullRigBench PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../plugin/include
+    ${VTTRIG_AUDIO_DSP_TOOLS_DIR}
+    ${VTTRIG_AUDIO_DSP_TOOLS_DIR}/dsp/ResamplingContainer/Dependencies
+    ${VTTRIG_NAM_CORE_DIR}
+    ${VTTRIG_NAM_CORE_DIR}/Dependencies/eigen
+    ${VTTRIG_NAM_CORE_DIR}/Dependencies/nlohmann
+)
+
+target_compile_definitions(VttrigFullRigBench PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_WEBP=0
+    JUCE_USE_CURL=0
+    $<$<PLATFORM_ID:Windows>:NOMINMAX>
+    HEADLESS=1
+    T3K_TEST_FILES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/files"
+    NAM_ENABLE_A2_FAST
+)
+
+target_link_libraries(VttrigFullRigBench
+    PRIVATE
+        vttrig_dsp
+        juce::juce_dsp
+        juce::juce_audio_formats
+        juce::juce_audio_processors
+        $<$<PLATFORM_ID:Darwin>:-Wl,-force_load,$<TARGET_FILE:NAM>>
+        $<$<PLATFORM_ID:Linux>:-Wl,--whole-archive>
+        $<$<PLATFORM_ID:Linux>:NAM>
+        $<$<PLATFORM_ID:Linux>:-Wl,--no-whole-archive>
+        $<$<PLATFORM_ID:Windows>:NAM>
+        $<$<PLATFORM_ID:Windows>:-WHOLEARCHIVE:$<TARGET_FILE:NAM>>
+    PUBLIC
+        juce::juce_recommended_config_flags
+)
+
+add_dependencies(VttrigFullRigBench NAM)
+set_property(TARGET VttrigFullRigBench APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:NAM>)

@@ -1,28 +1,42 @@
-# VTTRIG — Identidade Visual e Design de Interface (`UI_DESIGN.md`)
+# VTTRIG — UI Design & Visual Validation (Phase III)
 
-## 1. Direção Estética
-A interface do VTTRIG abandona a aparência genérica de "lista/cards de arquivos NAM" em favor de uma estética inspirada em **equipamentos físicos de guitarra** (referência funcional: AmpliTube 5, TONEX, Guitar Rig 6 e pedaleiras digitais modernas), com identidade visual, paleta e assets vetoriais 100% próprios da VTT Solutions.
+## 1. Structural Architecture (AmpliTube / TONEX Inspired, Independent Identity)
 
-## 2. Paleta de Estúdio VTTRIG
-- **Fundo de estúdio:** Grafite escuro `#0E1116` (evita o preto chapado genérico).
-- **Superfícies de chassis / painéis:** `#161B22` e `#1E242E` com bordas metálicas sutis.
-- **Acento principal VTTRIG:** Âmbar/Dourado `#F59E0B` (iluminação de válvulas / painel clássico).
-- **Indicadores de status reais:** LED esmeralda `#22C55E` / vermelho `#EF4444` / âmbar `#F59E0B` sincronizados diretamente ao estado `enabled` e `clipping` do motor de áudio.
+In Phase III, the TONE3000 tile gallery was structurally replaced as the primary view by `VttrigStudioView` (`vttrig_app/plugin/ui/views/VttrigStudioView.h`), hosted inside `ChainScreen`:
 
-## 3. Representação Física por Categoria (`VttrigGearArtwork`)
-Todos os equipamentos são desenhados vetorialmente em JUCE 2D a partir da classificação automática do catálogo centralizado (`gear_catalog.hpp`):
+1. **Left — Searchable Gear Library Sidebar (`VTTRIG GEAR LIBRARY`)**
+   - Quick buttons for `+ NAM / IR` (local file picker) and `TONE3000` (on-demand cloud browser — no longer dominates the interface).
+   - Live text search + category filter pills (`ALL`, `DRV`, `DYN`, `MOD`, `TIME`).
+   - Categorized catalog of all 15 VTTRIG modular DSP pedals (`Dynamics`, `Drive`, `Tone`, `Modulation`, `Time`).
+2. **Center — Wide Physical Equipment Stage**
+   - Displays the currently selected equipment in **authentic physical aspect ratios** (`fitPhysicalRect` in `VttrigGearArtwork.h`):
+     - **Amp Head:** `2.30:1` (Marshall JCM800/Plexi gold faceplate + piping, Mesa diamond-plate, Peavey 5150 stripe, Orange tolex, Hiwatt panel, carry handle, corner protectors).
+     - **Combo Amp:** `1.42:1` (Fender Twin/Deluxe/Bassman, Vox AC30 diamond cloth, Roland JC-120 twin silver dust-cap speakers).
+     - **Cabinet:** `1.08:1` (4x12 and 2x12 woven grille + speaker cones + corner protectors).
+     - **Stompbox:** `0.68:1` (individual enclosure colors per pedal, side 1/4" jacks, chassis screws, LED jewel, clickable 3D metallic footswitch).
+   - **Live Interactive Controls:** Custom `VttrigKnobLookAndFeel` brushed metallic rotary knobs with amber value arcs matching the faceplate.
+   - **Honest NAM Controls:** Native DSP pedals show `PEDAL PARAMETERS (LIVE DSP)`. NAM/IR captures explicitly show `EXTERNAL BLOCK DSP (NAM CAPTURE SNAPSHOT - NOT CAPTURED AMP KNOBS)` with real Input, Output, and Mix controls (never faking captured amp EQ).
+   - **Stage Toolbar:** `ACTIVE/BYPASSED`, `SWAP` (for NAM/IR), `EQ / INSPECT` (opens full parametric BlockDetail), `<` / `>` reorder, `DUP` duplicate, and `REMOVE`.
+3. **Bottom — Always-Visible Compact Signal Chain Bar (`IN -> ... -> OUT`)**
+   - Compact equipment thumbnails in proportional widths with amber signal-flow arrows (`─►`), active selection ring, **Drag-and-Drop reordering** (`juce::DragAndDropContainer` / `DragAndDropTarget`), right-click quick bypass, and compact `+` quick-add button (replacing giant empty TONE3000 insert squares).
 
-1. **Amplificador Head (`ChassisType::Head`):**
-   - Tolex texturizado na cor da família (preto Marshall/Mesa/5150, laranja Orange, creme/tweed, roxo/azul boutique);
-   - Grade superior com padrão trançado, cantoneiras metálicas, logo **VTTRIG** e nome da família;
-   - Faceplate metálico (dourado, cromado, preto escovado) com LED piloto aceso conforme `enabled` e badge honesto da arquitetura NAM (`A2-FULL`, `A2-LITE`, `A1`) + aviso `"SNAPSHOT"` (nunca simula knobs de EQ inexistentes na captura).
-2. **Amplificador Combo (`ChassisType::Combo`):**
-   - Painel superior de controle (estilo Blackface, Tweed, Vox ou JC) + grade inferior com cones de alto-falante visíveis em profundidade.
-3. **Gabinete IR (`ChassisType::Cabinet`):**
-   - Representação física 4x12, 2x12 ou 1x12 com cones circulares sob tela texturizada, cantoneiras de proteção e badge `"CAB IR"`.
-4. **Stompbox Pedal (`ChassisType::Stompbox`):**
-   - Carcaça metálica individual por efeito (Verde TS para `VTTDRIVE`, Preto Industrial para `VTTDISTORTION`, Prata/Vermelho para `VTTFUZZ`, Azul para `VTTCHORUS`, Roxo para `VTTREVERB`, Ciano para `VTTDELAY`, Dourado para `VTTCOMP`, etc.);
-   - Jacks laterais, knobs rotativos desenhados no topo, **LED brilhante** ligado ao estado `enabled`, e **footswitch metálico 3D** clicável.
+## 2. Iterative Visual Validation (Real Screenshots from `VTTRIG.exe`)
 
-## 4. Diagnóstico de Gain Staging na UI
-- Cada equipamento aberto no palco central (`BlockDetail`) exibe em tempo real o nível **IN dBFS → OUT dBFS**, alerta visual de clipping (`>= -0.5 dBFS`), classificação do equipamento (fabricante, família, confiança) e alerta quando uma captura `Amp + Cab` ou `Full Rig` já contém gabinete.
+Screenshots were captured directly from the running `builds/VTTRIG.exe` using the optional `--vttrig-snapshot <dir>` flag in `NativeEditor.cpp` (inactive during normal usage) and inspected across 2 visual iterations:
+
+- **Pass 1 Findings (`00_startup_studio.png`, `01_stage_pedal_drive.png`):**
+  - Stompbox silk-screen names truncated (`"VTT DRI..."`, `"VTT CHO..."`).
+  - Default JUCE rotary sliders looked generic compared to the metallic faceplate knobs.
+  - Native DSP pedals showed `"PEDALCAPTURE"` instead of `"VTTRIG DSP | OVERDRIVE"`.
+  - No signal-flow arrows between modules in the bottom chain bar.
+- **Pass 2 Fixes & Verification (inspected via `read_file`):**
+  - Stripped redundant `"VTT "` prefix on pedal faceplates + switched to `drawFittedText` -> zero text truncation.
+  - Implemented `VttrigKnobLookAndFeel` brushed metallic knobs with amber arcs.
+  - Added amber signal-flow arrows (`─►`) between all slots in the bottom chain bar.
+  - Fixed UTF-8 mojibake (`â€¢` / `â€”`) under MSVC Windows-1252 by switching separators to clean ASCII (`|` and `-`).
+- **Verified Pass 2 Real Screenshots (`builds/screenshots/`):**
+  - `builds/screenshots/00_startup_studio.png`
+  - `builds/screenshots/01_stage_pedal_drive.png`
+  - `builds/screenshots/02_stage_amp_head.png`
+  - `builds/screenshots/03_stage_cab_4x12.png`
+  - `builds/screenshots/04_stage_amp_combo.png`

@@ -15,6 +15,7 @@
 #include "block/BlockDetail.h"
 #include "gallery/ChainView.h"
 #include "services/Services.h"
+#include "views/VttrigStudioView.h"
 #include "widgets/AccessibleGroup.h"
 
 namespace t3k::ui {
@@ -45,6 +46,7 @@ private:
   void closeDetail();
 
   Services& services_;
+  VttrigStudioView studio_;
   ChainView gallery_;
   std::unique_ptr<BlockDetail> detail_;
 };
