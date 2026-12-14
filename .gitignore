@@ -11,3 +11,7 @@ src-tauri/target/
 __pycache__/
 *.py[cod]
 engine/build*/
+build/
+vttrig_app/build*/
+vttrig_app/libs/
+vttrig_dsp/build*/
