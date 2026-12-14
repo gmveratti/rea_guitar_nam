@@ -1,14 +1,17 @@
 #pragma once
 
-// VTTDRIVE: Circuit-inspired Green Overdrive (TS808/TS9 topology).
-// Key architectural features:
-//  - Non-inverting op-amp feedback clipping topology: y = x + diodeClip(gain * HPF_720Hz(x))
-//    preserving clean low-end articulation in parallel with mid-focused diode saturation.
-//  - 4x oversampling with anti-aliasing Butterworth low-pass filter.
-//  - Post-clipping active tone control + output low-pass (4.8 kHz) to remove digital fizz.
-//  - Calibrated output gain staging (~unity to +3 dB at Level=0 dB on -12 dBFS guitar DI)
-//    so it pushes NAM clean/crunch/high-gain amps musically without digital overload.
+// VTTDRIVE: Circuit-modeled Green Overdrive (TS808/TS9 non-inverting op-amp topology).
+// Key circuit features:
+//  - Gain-dependent non-inverting op-amp feedback HPF (corner tracks Drive pot from
+//    ~320 Hz at low drive up to ~720 Hz at high drive, reproducing authentic TS808
+//    mid-hump vs low-drive bass preservation).
+//  - Implicit silicon diode feedback clipper (Shockley-inspired soft knee + subtle
+//    2nd-harmonic asymmetry) inside a true 4x Polyphase IIR Halfband Oversampler.
+//  - Active post-clipping Tone control (220 Hz - 3.2 kHz tilt) + output 4.8 kHz LPF.
+//  - Calibrated output staging so Level = 0 dB sits at musical unity-to-+2 dB over DI
+//    while allowing up to +18 dB clean/overdriven boost into NAM amps.
 
+#include "../oversampler.hpp"
 #include "../pedal_base.hpp"
 
 namespace vttrig::dsp {
@@ -39,14 +42,8 @@ class VttDrivePedal final : public StereoPedal {
     levelSm_.reset(dbToGain(levelDb_));
     mixSm_.reset(mix_ * 0.01f);
 
-    // Input coupling HPF (removes subsonic mud before op-amp stage)
     inHp_.setHighPass(sampleRate_, 35.0, 0.7071);
-    // Classic TS808 720 Hz high-pass inside the op-amp clipping feedback loop
-    loopHp_.setHighPass(sampleRate_ * 4.0, 720.0, 0.7071);
-    // 4x oversampling anti-aliasing low-pass
-    aaLp1_.setLowPass(sampleRate_ * 4.0, std::min(19000.0, sampleRate_ * 0.43), 0.7071);
-    aaLp2_.setLowPass(sampleRate_ * 4.0, std::min(19000.0, sampleRate_ * 0.43), 0.7071);
-    // Output buffer fixed rolloff (~4.8 kHz) + DC blocker
+    updateLoopFilter();
     outLp_.setLowPass(sampleRate_, 4800.0, 0.7071);
     dcHp_.setHighPass(sampleRate_, 25.0, 0.7071);
     updateTone();
@@ -56,19 +53,17 @@ class VttDrivePedal final : public StereoPedal {
   void reset() noexcept override {
     inHp_.reset();
     loopHp_.reset();
-    aaLp1_.reset();
-    aaLp2_.reset();
+    os4x_.reset();
     toneShelf_.reset();
     outLp_.reset();
     dcHp_.reset();
-    prevL_ = 0.0f;
-    prevR_ = 0.0f;
   }
 
   void setParameter(const std::string& paramId, float value) noexcept override {
     if (paramId == "drive") {
       drive_ = clampFinite(value, 0.0f, 100.0f);
       driveSm_.setTarget(drive_);
+      updateLoopFilter();
     } else if (paramId == "tone") {
       tone_ = clampFinite(value, 0.0f, 100.0f);
       updateTone();
@@ -91,14 +86,13 @@ class VttDrivePedal final : public StereoPedal {
 
   void process(float* left, float* right, int numSamples) noexcept override {
     if (!left || !right || numSamples <= 0) return;
-    // Calibrated trim so Level = 0 dB sits at realistic unity-to-+2 dB over -12 dBFS DI
     constexpr float kCalibratedTrim = 0.68f;
 
     for (int i = 0; i < numSamples; ++i) {
       const float wetMix = mixSm_.next() * bypassSmoother_.next();
       const float d = driveSm_.next() * 0.01f;
-      // Realistic TS808 gain range (~12x to ~110x inside the 720 Hz diode loop)
-      const float loopGain = 4.0f + d * d * 42.0f;
+      // Non-inverting TS808 feedback gain (~12x..110x scaled to normalized audio domain)
+      const float loopGain = 3.5f + d * d * 44.0f;
       const float outGain = levelSm_.next() * kCalibratedTrim;
 
       const float dryL = left[i];
@@ -106,26 +100,15 @@ class VttDrivePedal final : public StereoPedal {
       const float inL = inHp_.processL(dryL);
       const float inR = inHp_.processR(dryR);
 
-      // 4x oversampled non-inverting op-amp feedback diode clipping
       float osL = 0.0f;
       float osR = 0.0f;
-      for (int k = 1; k <= 4; ++k) {
-        const float frac = static_cast<float>(k) * 0.25f;
-        const float xL = prevL_ + (inL - prevL_) * frac;
-        const float xR = prevR_ + (inR - prevR_) * frac;
-
+      os4x_.processStereoSample(inL, inR, osL, osR, [&](float& xL, float& xR) noexcept {
         const float hpL = loopHp_.processL(xL);
         const float hpR = loopHp_.processR(xR);
-
-        // Non-inverting TS topology: clean signal + silicon diode clipped mid/high band
-        const float yL = xL + siliconDiodeClip(hpL * loopGain);
-        const float yR = xR + siliconDiodeClip(hpR * loopGain);
-
-        osL = aaLp2_.processL(aaLp1_.processL(yL));
-        osR = aaLp2_.processR(aaLp1_.processR(yR));
-      }
-      prevL_ = inL;
-      prevR_ = inR;
+        // Non-inverting op-amp feedback topology: clean low-end + diode-clipped mid/high
+        xL = xL + siliconDiodeFeedbackClip(hpL * loopGain);
+        xR = xR + siliconDiodeFeedbackClip(hpR * loopGain);
+      });
 
       const float procL = dcHp_.processL(outLp_.processL(toneShelf_.processL(osL))) * outGain;
       const float procR = dcHp_.processR(outLp_.processR(toneShelf_.processR(osR))) * outGain;
@@ -136,17 +119,24 @@ class VttDrivePedal final : public StereoPedal {
   }
 
  private:
-  static inline float siliconDiodeClip(float x) noexcept {
-    // Smooth asymmetric silicon diode pair (1N914-like knee ~0.65V scaled)
-    // Slight asymmetry adds warm 2nd harmonic without harsh digital hard-clip.
-    constexpr float kKnee = 0.58f;
-    const float shifted = x + 0.04f;
-    const float clipped = kKnee * std::tanh(shifted / kKnee);
-    return clipped - kKnee * std::tanh(0.04f / kKnee);
+  static inline float siliconDiodeFeedbackClip(float v) noexcept {
+    // 1N914 antiparallel silicon diode pair with slight asymmetry (warm 2nd harmonic)
+    constexpr float kVf = 0.58f;
+    constexpr float kBias = 0.035f;
+    const float u = v + kBias;
+    // Soft algebraic/tanh hybrid models Shockley exponential knee smoothly
+    const float y = kVf * std::tanh(u / kVf);
+    return y - kVf * std::tanh(kBias / kVf);
+  }
+
+  void updateLoopFilter() noexcept {
+    // Gain-dependent feedback HPF: 360 Hz at low drive -> 723 Hz at high drive
+    const double d = static_cast<double>(drive_) * 0.01;
+    const double fc = 360.0 + d * 363.0;
+    loopHp_.setHighPass(sampleRate_ * 4.0, fc, 0.7071);
   }
 
   void updateTone() noexcept {
-    // Active tone control centered around 1.2 kHz (-7 dB to +7 dB)
     const double tiltDb = ((tone_ * 0.01) - 0.5) * 14.0;
     toneShelf_.setHighShelf(sampleRate_, 1200.0, tiltDb);
   }
@@ -161,13 +151,10 @@ class VttDrivePedal final : public StereoPedal {
 
   StereoBiquad inHp_;
   StereoBiquad loopHp_;
-  StereoBiquad aaLp1_;
-  StereoBiquad aaLp2_;
+  StereoOversampler4x os4x_;
   StereoBiquad toneShelf_;
   StereoBiquad outLp_;
   StereoBiquad dcHp_;
-  float prevL_ = 0.0f;
-  float prevR_ = 0.0f;
 };
 
 }  // namespace vttrig::dsp

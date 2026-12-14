@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pedal_base.hpp"
+#include "pedals/vtt_bitcrush.hpp"
 #include "pedals/vtt_boost.hpp"
 #include "pedals/vtt_chorus.hpp"
 #include "pedals/vtt_compressor.hpp"
@@ -11,9 +12,11 @@
 #include "pedals/vtt_flanger.hpp"
 #include "pedals/vtt_fuzz.hpp"
 #include "pedals/vtt_gate.hpp"
+#include "pedals/vtt_klon.hpp"
 #include "pedals/vtt_phaser.hpp"
 #include "pedals/vtt_reverb.hpp"
 #include "pedals/vtt_sustain.hpp"
+#include "pedals/vtt_treble_boost.hpp"
 #include "pedals/vtt_tremolo.hpp"
 #include "pedals/vtt_wah.hpp"
 
@@ -36,9 +39,12 @@ inline const std::vector<PedalCatalogEntry>& pedalCatalog() {
       {PedalType::Compressor, "VTTCOMP", "VTT Comp", "Dynamics"},
       {PedalType::Sustain, "VTTSUSTAIN", "VTT Sustain", "Dynamics"},
       {PedalType::Boost, "VTTBOOST", "VTT Boost", "Drive"},
-      {PedalType::Overdrive, "VTTDRIVE", "VTT Drive", "Drive"},
-      {PedalType::Distortion, "VTTDISTORTION", "VTT Distortion", "Drive"},
-      {PedalType::Fuzz, "VTTFUZZ", "VTT Fuzz", "Drive"},
+      {PedalType::TrebleBoost, "VTTTREBLE", "VTT Range Boost", "Drive"},
+      {PedalType::Overdrive, "VTTDRIVE", "VTT Green Drive", "Drive"},
+      {PedalType::Klon, "VTTKLON", "VTT Golden OD", "Drive"},
+      {PedalType::Distortion, "VTTDISTORTION", "VTT Rodent Dist", "Drive"},
+      {PedalType::Fuzz, "VTTFUZZ", "VTT Pi Fuzz", "Drive"},
+      {PedalType::Bitcrush, "VTTBITCRUSH", "VTT LoFi Bite", "Drive"},
       {PedalType::Eq, "VTTEQ", "VTT EQ", "Tone"},
       {PedalType::Wah, "VTTWAH", "VTT Wah", "Tone"},
       {PedalType::Chorus, "VTTCHORUS", "VTT Chorus", "Modulation"},
@@ -57,9 +63,12 @@ inline std::unique_ptr<StereoPedal> createPedal(PedalType type) {
     case PedalType::Compressor: return std::make_unique<VttCompressorPedal>();
     case PedalType::Sustain: return std::make_unique<VttSustainPedal>();
     case PedalType::Boost: return std::make_unique<VttBoostPedal>();
+    case PedalType::TrebleBoost: return std::make_unique<VttTrebleBoostPedal>();
     case PedalType::Overdrive: return std::make_unique<VttDrivePedal>();
+    case PedalType::Klon: return std::make_unique<VttKlonPedal>();
     case PedalType::Distortion: return std::make_unique<VttDistortionPedal>();
     case PedalType::Fuzz: return std::make_unique<VttFuzzPedal>();
+    case PedalType::Bitcrush: return std::make_unique<VttBitcrushPedal>();
     case PedalType::Eq: return std::make_unique<VttEqPedal>();
     case PedalType::Wah: return std::make_unique<VttWahPedal>();
     case PedalType::Chorus: return std::make_unique<VttChorusPedal>();
