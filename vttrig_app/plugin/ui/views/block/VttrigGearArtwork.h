@@ -79,12 +79,18 @@ inline vttrig::gear::GearClassification classifyChainItem(const ChainItem& item)
     else if (pid == "VTTSUSTAIN")     { c.visualStyle.tolexHex = "#9A3412"; c.visualStyle.accentHex = "#FDBA74"; c.visualStyle.badgeText = "SUSTAIN"; }
     else if (pid == "VTTEQ")          { c.visualStyle.tolexHex = "#374151"; c.visualStyle.accentHex = "#E2E8F0"; c.visualStyle.badgeText = "5-BAND EQ"; }
     else if (pid == "VTTWAH")         { c.visualStyle.tolexHex = "#57534E"; c.visualStyle.accentHex = "#F59E0B"; c.visualStyle.badgeText = "WAH"; }
+    else if (pid == "VTTAUTOWAH")     { c.visualStyle.tolexHex = "#9333EA"; c.visualStyle.accentHex = "#FDE047"; c.visualStyle.badgeText = "AUTO-WAH"; }
+    else if (pid == "VTTOCTAVER")     { c.visualStyle.tolexHex = "#78350F"; c.visualStyle.accentHex = "#FCD34D"; c.visualStyle.badgeText = "OCTAVER"; }
     else if (pid == "VTTCHORUS")      { c.visualStyle.tolexHex = "#1D4ED8"; c.visualStyle.accentHex = "#93C5FD"; c.visualStyle.badgeText = "CHORUS"; }
     else if (pid == "VTTFLANGER")     { c.visualStyle.tolexHex = "#6B21A8"; c.visualStyle.accentHex = "#E879F9"; c.visualStyle.badgeText = "FLANGER"; }
     else if (pid == "VTTPHASER")      { c.visualStyle.tolexHex = "#C2410C"; c.visualStyle.accentHex = "#FDBA74"; c.visualStyle.badgeText = "PHASER"; }
+    else if (pid == "VTTUNIVIBE")     { c.visualStyle.tolexHex = "#1E1B4B"; c.visualStyle.accentHex = "#A5B4FC"; c.visualStyle.badgeText = "UNI-VIBE"; }
+    else if (pid == "VTTROTARY")      { c.visualStyle.tolexHex = "#7C2D12"; c.visualStyle.accentHex = "#FDBA74"; c.visualStyle.badgeText = "ROTARY"; }
     else if (pid == "VTTTREMOLO")     { c.visualStyle.tolexHex = "#3F6212"; c.visualStyle.accentHex = "#BEF264"; c.visualStyle.badgeText = "TREMOLO"; }
     else if (pid == "VTTDELAY")       { c.visualStyle.tolexHex = "#0E7490"; c.visualStyle.accentHex = "#67E8F9"; c.visualStyle.badgeText = "DELAY"; }
     else if (pid == "VTTREVERB")      { c.visualStyle.tolexHex = "#4C1D95"; c.visualStyle.accentHex = "#C4B5FD"; c.visualStyle.badgeText = "REVERB"; }
+    else if (pid == "VTTSPRING")      { c.visualStyle.tolexHex = "#0369A1"; c.visualStyle.accentHex = "#7DD3FC"; c.visualStyle.badgeText = "SPRING"; }
+    else if (pid == "VTTPLATE")       { c.visualStyle.tolexHex = "#334155"; c.visualStyle.accentHex = "#F1F5F9"; c.visualStyle.badgeText = "PLATE"; }
     else                              { c.visualStyle.tolexHex = "#1E293B"; }
     return c;
   }
