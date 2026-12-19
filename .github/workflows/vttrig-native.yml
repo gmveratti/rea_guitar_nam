@@ -9,10 +9,12 @@ on:
 
 jobs:
   vttrig-dsp-and-app-linux:
-    name: Linux (GCC/Clang, JACK/PipeWire/ALSA, CTest)
+    name: Linux (GCC/Clang, JACK/PipeWire/ALSA, CTest + Release Artifact)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install Linux audio & GUI dev dependencies
         run: |
@@ -24,14 +26,14 @@ jobs:
             libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
             libgl1-mesa-dev xvfb
 
-      - name: Build & Test vttrig_dsp (15 stereo RT-safe pedals + benchmark)
+      - name: Build & Test vttrig_dsp (24 stereo RT-safe pedals + gear catalog + benchmark)
         run: |
           cmake -S vttrig_dsp -B build-dsp -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-dsp --parallel
           ctest --test-dir build-dsp --output-on-failure
           ./build-dsp/vttrig_dsp_bench
 
-      - name: Configure & Build VTTRIG Native App + DspTests (Linux)
+      - name: Configure & Build VTTRIG Native App (Standalone + VST3) + Tests (Linux)
         env:
           T3K_PUBLISHABLE_KEY: t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG
           T3K_UPDATE_NOTICE: "false"
@@ -39,22 +41,37 @@ jobs:
           cmake -S vttrig_app -B build-app -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE=vttrig_app/cmake/linux-toolchain.cmake \
-            -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
-          cmake --build build-app --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
+            -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DBUILD_CLAP=OFF -DT3K_BUILD_UI_TESTBED=OFF
+          cmake --build build-app --target TONE3000_Standalone TONE3000_VST3 DspTests EqPinchTests --parallel 2
           xvfb-run -a ctest --test-dir build-app --output-on-failure
 
+      - name: Package & Upload Linux Release Artifact (JACK/PipeWire/ALSA)
+        run: |
+          mkdir -p dist/VTTRIG-Linux-x64
+          cp -r build-app/plugin/TONE3000_artefacts/Release/Standalone/* dist/VTTRIG-Linux-x64/
+          cp -r build-app/plugin/TONE3000_artefacts/Release/VST3/* dist/VTTRIG-Linux-x64/ || true
+          cp THIRD_PARTY_NOTICES.md dist/VTTRIG-Linux-x64/ || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VTTRIG-Linux-x64
+          path: dist/VTTRIG-Linux-x64
+          retention-days: 14
+
   vttrig-dsp-and-app-windows:
-    name: Windows (MSVC x64, ASIO + WASAPI, CTest)
+    name: Windows (MSVC x64 /MT, ASIO + WASAPI, CTest + Release Artifact)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Provision verified Steinberg ASIO SDK 2.3.4
         shell: pwsh
         run: |
           python scripts/setup_asio.py --output "$env:RUNNER_TEMP\vttrig-asio"
 
-      - name: Build & Test vttrig_dsp (15 stereo RT-safe pedals + benchmark)
+      - name: Build & Test vttrig_dsp (24 stereo RT-safe pedals + gear catalog + benchmark)
         shell: pwsh
         run: |
           cmake -S vttrig_dsp -B build-dsp -G "Visual Studio 17 2022" -A x64
@@ -62,7 +79,7 @@ jobs:
           ctest --test-dir build-dsp -C Release --output-on-failure
           .\build-dsp\Release\vttrig_dsp_bench.exe
 
-      - name: Configure & Build VTTRIG Native App + DspTests (Windows ASIO + WASAPI)
+      - name: Configure & Build VTTRIG Native App (Standalone + VST3) + Tests (Windows ASIO + WASAPI)
         shell: pwsh
         env:
           T3K_PUBLISHABLE_KEY: t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG
@@ -71,6 +88,22 @@ jobs:
           $asio = "$env:RUNNER_TEMP\vttrig-asio\ASIOSDK"
           cmake -S vttrig_app -B build-app -G "Visual Studio 17 2022" -A x64 `
             -DASIO_SDK_PATH="$asio" `
-            -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
-          cmake --build build-app --config Release --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
+            -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DBUILD_CLAP=OFF -DT3K_BUILD_UI_TESTBED=OFF
+          cmake --build build-app --config Release --target TONE3000_Standalone TONE3000_VST3 DspTests EqPinchTests --parallel 2
           ctest --test-dir build-app -C Release --output-on-failure
+
+      - name: Package & Upload Windows Release Artifact (ASIO + WASAPI)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\VTTRIG-Windows-x64 | Out-Null
+          Copy-Item -Recurse -Force build-app\plugin\TONE3000_artefacts\Release\Standalone\* dist\VTTRIG-Windows-x64\
+          if (Test-Path build-app\plugin\TONE3000_artefacts\Release\VST3) {
+            Copy-Item -Recurse -Force build-app\plugin\TONE3000_artefacts\Release\VST3\* dist\VTTRIG-Windows-x64\
+          }
+          if (Test-Path THIRD_PARTY_NOTICES.md) { Copy-Item THIRD_PARTY_NOTICES.md dist\VTTRIG-Windows-x64\ }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VTTRIG-Windows-x64
+          path: dist\VTTRIG-Windows-x64
+          retention-days: 14

@@ -209,6 +209,11 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
           studio->selectBlock(comboId);
           savePng("04_stage_amp_combo.png");
         }
+        studio->setGainDiagEnabled(true);
+        if (!driveId.empty()) {
+          studio->selectBlock(driveId);
+          savePng("05_gain_diag_hud.png");
+        }
       }
       if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit();
     });

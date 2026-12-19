@@ -27,7 +27,8 @@ namespace t3k::ui {
 
 class VttrigStudioView : public juce::Component,
                          public juce::DragAndDropContainer,
-                         private ChainStore::Listener {
+                         private ChainStore::Listener,
+                         private MeterStore::Listener {
  public:
   explicit VttrigStudioView(Services& services) : services_(services) {
     setupSidebar();
@@ -38,10 +39,26 @@ class VttrigStudioView : public juce::Component,
   }
 
   ~VttrigStudioView() override {
+    if (gainDiagEnabled_) services_.meters.removeListener(this);
     services_.chain.removeListener(this);
     for (auto& k : stageKnobs_) k->setLookAndFeel(nullptr);
     libraryViewport_.setViewedComponent(nullptr, false);
     chainViewport_.setViewedComponent(nullptr, false);
+  }
+
+  void setGainDiagEnabled(bool enabled) {
+    if (gainDiagEnabled_ == enabled) return;
+    gainDiagEnabled_ = enabled;
+    if (gainDiagEnabled_)
+      services_.meters.addListener(this);
+    else
+      services_.meters.removeListener(this);
+    gainDiagBtn_.setColour(juce::TextButton::buttonColourId,
+                           gainDiagEnabled_ ? juce::Colour(0xff92400e) : juce::Colour(0xff171e29));
+    gainDiagBtn_.setColour(juce::TextButton::textColourOffId,
+                           gainDiagEnabled_ ? juce::Colour(0xfffef08a) : juce::Colour(0xff94a3b8));
+    rebuildChainBar();
+    repaint();
   }
 
   // Callbacks wired to ChainScreen
@@ -97,10 +114,10 @@ class VttrigStudioView : public juce::Component,
     // Signal chain IN / OUT labels
     g.setColour(juce::Colour(0xff94a3b8));
     g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
-    g.drawText("IN", chainBarBounds_.getX() + 8, chainBarBounds_.getY() + 6, 26,
+    g.drawText("IN", chainBarBounds_.getX() + 6, chainBarBounds_.getY() + 6, 26,
                chainBarBounds_.getHeight() - 12, juce::Justification::centred);
-    g.drawText("OUT", chainBarBounds_.getRight() - 36, chainBarBounds_.getY() + 6, 30,
-               chainBarBounds_.getHeight() - 12, juce::Justification::centred);
+    g.drawText("OUT", chainBarBounds_.getRight() - 34, chainBarBounds_.getY() + 6, 30,
+               chainBarBounds_.getHeight() - 34, juce::Justification::centred);
   }
 
   void resized() override {
@@ -124,6 +141,8 @@ class VttrigStudioView : public juce::Component,
     sb.removeFromTop(6);
     searchBox_.setBounds(sb.removeFromTop(26));
     sb.removeFromTop(5);
+    starterRigBox_.setBounds(sb.removeFromTop(24));
+    sb.removeFromTop(5);
     auto pillRow = sb.removeFromTop(22);
     const int nPills = static_cast<int>(categoryPills_.size());
     if (nPills > 0) {
@@ -138,7 +157,9 @@ class VttrigStudioView : public juce::Component,
     layoutLibraryList();
 
     // Layout bottom chain bar
-    auto cb = chainBarBounds_.reduced(36, 8);
+    auto cb = chainBarBounds_.reduced(34, 8);
+    auto diagStrip = cb.removeFromRight(68);
+    gainDiagBtn_.setBounds(diagStrip.removeFromBottom(24).reduced(2, 0));
     chainViewport_.setBounds(cb);
     layoutChainItems();
 
@@ -176,6 +197,25 @@ class VttrigStudioView : public juce::Component,
     searchBox_.setColour(juce::TextEditor::textColourId, juce::Colour(0xfff8fafc));
     searchBox_.onTextChange = [this] { rebuildLibraryList(); };
     addAndMakeVisible(searchBox_);
+
+    // 5 curated factory starter pedal rigs (preserve any loaded NAM/IR blocks)
+    starterRigBox_.setTextWhenNothingSelected("Starter Pedal Rigs...");
+    starterRigBox_.addItem("Blues Drive + Spring", 1);
+    starterRigBox_.addItem("Classic Rock Crunch", 2);
+    starterRigBox_.addItem("British Lead Boost", 3);
+    starterRigBox_.addItem("Funk Auto-Wah", 4);
+    starterRigBox_.addItem("Ambient Swell", 5);
+    starterRigBox_.setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff171e29));
+    starterRigBox_.setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff2b3546));
+    starterRigBox_.setColour(juce::ComboBox::textColourId, juce::Colour(0xfff59e0b));
+    starterRigBox_.onChange = [this] {
+      const int sel = starterRigBox_.getSelectedId();
+      if (sel >= 1 && sel <= 5) {
+        applyFactoryStarterRig(sel);
+        starterRigBox_.setSelectedId(0, juce::dontSendNotification);
+      }
+    };
+    addAndMakeVisible(starterRigBox_);
 
     const std::pair<const char*, const char*> pills[] = {
         {"ALL", ""}, {"DRV", "Drive"}, {"DYN", "Dynamics"}, {"MOD", "Modulation"}, {"TIME", "Time"}};
@@ -554,6 +594,26 @@ class VttrigStudioView : public juce::Component,
     vttrig_art::drawGearVisual(g, gearRect_, gear, item->tone.title, item->params.enabled,
                                /*heroMode=*/true, /*leaveKnobSpaceForInteractiveControls=*/false);
 
+    // Optional live per-block Gain Staging diagnostic HUD on Central Stage
+    if (gainDiagEnabled_) {
+      const float inDb = services_.meters.level(MeterStore::blockInId(item->blockId));
+      const float outDb = services_.meters.level(MeterStore::blockOutId(item->blockId));
+      const bool clip = services_.meters.clipped(MeterStore::blockOutId(item->blockId)) || outDb >= -0.5f;
+      const float deltaDb = outDb - inDb;
+      auto hud = juce::Rectangle<int>(stageBounds_.getX() + 16, stageBounds_.getY() + 40, 290, 20);
+      g.setColour(clip ? juce::Colour(0xff7f1d1d) : juce::Colour(0xff111827));
+      g.fillRoundedRectangle(hud.toFloat(), 4.0f);
+      g.setColour(clip ? juce::Colour(0xffef4444) : juce::Colour(0xfff59e0b).withAlpha(0.55f));
+      g.drawRoundedRectangle(hud.toFloat(), 4.0f, 1.0f);
+      g.setColour(clip ? juce::Colour(0xfffecaca) : juce::Colour(0xffe2e8f0));
+      g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+      const juce::String txt =
+          "GAIN DIAG  |  IN " + juce::String(inDb, 1) + " dB  ->  OUT " + juce::String(outDb, 1) +
+          " dB (" + (deltaDb >= 0.0f ? "+" : "") + juce::String(deltaDb, 1) + " dB)" +
+          (clip ? "  CLIP!" : "");
+      g.drawText(txt, hud.reduced(6, 0), juce::Justification::centredLeft, true);
+    }
+
     // Honest DSP controls caption above interactive knobs
     g.setColour(juce::Colour(0xff64748b));
     g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
@@ -567,11 +627,14 @@ class VttrigStudioView : public juce::Component,
   // ---- Bottom Compact Signal Chain Bar (with Drag & Drop Reordering) ----
   class ChainSlotButton : public juce::Component, public juce::DragAndDropTarget {
    public:
-    ChainSlotButton(ChainItem item, bool selected, std::function<void()> onSelect,
+    ChainSlotButton(ChainItem item, bool selected, bool showGainDiag, MeterStore& meters,
+                    std::function<void()> onSelect,
                     std::function<void()> onToggleBypass,
                     std::function<void(const std::string& draggedId)> onDropBefore)
         : item_(std::move(item)),
           selected_(selected),
+          showGainDiag_(showGainDiag),
+          meters_(meters),
           onSelect_(std::move(onSelect)),
           onToggleBypass_(std::move(onToggleBypass)),
           onDropBefore_(std::move(onDropBefore)) {
@@ -629,11 +692,37 @@ class VttrigStudioView : public juce::Component,
         g.setColour(juce::Colour(0xff38bdf8));
         g.fillRect(0.0f, 4.0f, 3.0f, static_cast<float>(getHeight()) - 8.0f);
       }
+      if (showGainDiag_) {
+        const float inDb = meters_.level(MeterStore::blockInId(item_.blockId));
+        const float outDb = meters_.level(MeterStore::blockOutId(item_.blockId));
+        const bool clip = meters_.clipped(MeterStore::blockOutId(item_.blockId)) || outDb >= -0.5f;
+        // Mini vertical in/out bars on left and right edges
+        const float inNorm = std::clamp((inDb + 60.0f) / 60.0f, 0.0f, 1.0f);
+        const float outNorm = std::clamp((outDb + 60.0f) / 60.0f, 0.0f, 1.0f);
+        const float barH = b.getHeight() - 16.0f;
+        g.setColour(juce::Colour(0xff38bdf8).withAlpha(0.85f));
+        g.fillRect(b.getX() + 2.0f, b.getBottom() - 4.0f - barH * inNorm, 3.0f, barH * inNorm);
+        const juce::Colour outCol = clip ? juce::Colour(0xffef4444)
+                                         : (outDb >= -6.0f ? juce::Colour(0xfff59e0b) : juce::Colour(0xff22c55e));
+        g.setColour(outCol.withAlpha(0.92f));
+        g.fillRect(b.getRight() - 5.0f, b.getBottom() - 4.0f - barH * outNorm, 3.0f, barH * outNorm);
+
+        // Top numeric dB pill
+        auto pill = b.withHeight(13.0f).reduced(5.0f, 1.0f);
+        g.setColour(clip ? juce::Colour(0xff991b1b) : juce::Colour(0xd90b0e13));
+        g.fillRoundedRectangle(pill, 3.0f);
+        g.setColour(clip ? juce::Colour(0xfffef2f2) : outCol);
+        g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+        const juce::String lbl = clip ? "CLIP" : (juce::String(static_cast<int>(std::lround(outDb))) + " dB");
+        g.drawText(lbl, pill.toNearestInt(), juce::Justification::centred, false);
+      }
     }
 
    private:
     ChainItem item_;
     bool selected_ = false;
+    bool showGainDiag_ = false;
+    MeterStore& meters_;
     bool dragStarted_ = false;
     bool dropHighlight_ = false;
     juce::Point<int> downPos_;
@@ -654,6 +743,88 @@ class VttrigStudioView : public juce::Component,
       if (onOpenTone3000Browser) onOpenTone3000Browser(ChainSide::left, firstInsertId());
     };
     chainContent_.addAndMakeVisible(chainQuickAddBtn_);
+
+    gainDiagBtn_.setButtonText("GAIN DIAG");
+    gainDiagBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff171e29));
+    gainDiagBtn_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xff94a3b8));
+    gainDiagBtn_.onClick = [this] { setGainDiagEnabled(!gainDiagEnabled_); };
+    addAndMakeVisible(gainDiagBtn_);
+  }
+
+  void meterChanged(const juce::String&) override {
+    if (!gainDiagEnabled_) return;
+    for (auto& s : chainSlots_) s.comp->repaint();
+    repaint(stageBounds_.getX(), stageBounds_.getY(), 330, 72);
+  }
+
+  void applyFactoryStarterRig(int rigId) {
+    struct PedalSpec {
+      const char* id;
+      std::vector<std::pair<const char*, float>> params;
+    };
+    std::vector<PedalSpec> prePedals;
+    std::vector<PedalSpec> postPedals;
+
+    if (rigId == 1) {  // Blues Drive + Spring
+      prePedals = {{"VTTCOMP", {{"sustain", 45.0f}}},
+                   {"VTTDRIVE", {{"drive", 42.0f}, {"tone", 58.0f}, {"level", 0.0f}}}};
+      postPedals = {{"VTTSPRING", {{"dwell", 55.0f}, {"decay", 62.0f}, {"mix", 32.0f}}}};
+    } else if (rigId == 2) {  // Classic Rock Crunch
+      prePedals = {{"VTTGATE", {{"threshold", -52.0f}}},
+                   {"VTTKLON", {{"gain", 48.0f}, {"treble", 55.0f}, {"level", 0.0f}}}};
+      postPedals = {{"VTTDELAY", {{"time", 340.0f}, {"feedback", 28.0f}, {"mix", 22.0f}}},
+                    {"VTTPLATE", {{"decay", 1.9f}, {"mix", 24.0f}}}};
+    } else if (rigId == 3) {  // British Lead Boost
+      prePedals = {{"VTTGATE", {{"threshold", -50.0f}}},
+                   {"VTTTREBLE", {{"boost", 14.0f}, {"range", 72.0f}, {"level", 0.0f}}}};
+      postPedals = {{"VTTCHORUS", {{"mix", 28.0f}}},
+                    {"VTTDELAY", {{"time", 420.0f}, {"feedback", 34.0f}, {"mix", 28.0f}}},
+                    {"VTTPLATE", {{"decay", 2.4f}, {"mix", 30.0f}}}};
+    } else if (rigId == 4) {  // Funk Auto-Wah
+      prePedals = {{"VTTCOMP", {{"sustain", 60.0f}}},
+                   {"VTTAUTOWAH", {{"sensitivity", 72.0f}, {"resonance", 62.0f}, {"range", 74.0f}}},
+                   {"VTTEQ", {}}};
+      postPedals = {{"VTTSPRING", {{"dwell", 45.0f}, {"mix", 22.0f}}}};
+    } else {  // 5: Ambient Swell
+      prePedals = {{"VTTCOMP", {{"sustain", 55.0f}}},
+                   {"VTTUNIVIBE", {{"speed", 1.4f}, {"intensity", 72.0f}}}};
+      postPedals = {{"VTTCHORUS", {{"mix", 42.0f}}},
+                    {"VTTDELAY", {{"time", 480.0f}, {"feedback", 45.0f}, {"mix", 35.0f}}},
+                    {"VTTPLATE", {{"decay", 4.2f}, {"mix", 45.0f}}}};
+    }
+
+    // Preserve any existing NAM / IR blocks while replacing previous pedals
+    std::vector<std::string> existingNonPedalIds;
+    std::vector<std::string> oldPedalIds;
+    for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
+      if (item.isInsert) continue;
+      if (item.tone.isPedal())
+        oldPedalIds.push_back(item.blockId);
+      else
+        existingNonPedalIds.push_back(item.blockId);
+    }
+    for (const auto& pid : oldPedalIds) services_.chain.removeBlock(pid);
+
+    std::vector<std::string> orderedIds;
+    std::string heroId;
+    auto spawnList = [&](const std::vector<PedalSpec>& specs, bool pickHero) {
+      for (const auto& spec : specs) {
+        const std::string bid = services_.backend.addPedalBlock(spec.id, firstInsertId());
+        if (!bid.empty()) {
+          for (const auto& [k, v] : spec.params) services_.backend.setPedalParameter(bid, k, v);
+          orderedIds.push_back(bid);
+          if (pickHero) heroId = bid;
+        }
+      }
+    };
+
+    spawnList(prePedals, true);
+    for (const auto& nid : existingNonPedalIds) orderedIds.push_back(nid);
+    spawnList(postPedals, false);
+
+    services_.chain.refresh(true);
+    if (orderedIds.size() > 1) services_.chain.reorderBlocks(orderedIds);
+    if (!heroId.empty()) selectBlock(heroId);
   }
 
   void rebuildChainBar() {
@@ -665,7 +836,7 @@ class VttrigStudioView : public juce::Component,
       const std::string bid = item.blockId;
       const bool curEnabled = item.params.enabled;
       auto slot = std::make_unique<ChainSlotButton>(
-          item, sel,
+          item, sel, gainDiagEnabled_, services_.meters,
           [this, bid] { selectBlock(bid); },
           [this, bid, curEnabled] { services_.chain.setBlockParam(bid, "enabled", !curEnabled); },
           [this, bid](const std::string& draggedId) { reorderBlockBefore(draggedId, bid); });
@@ -842,6 +1013,7 @@ class VttrigStudioView : public juce::Component,
   // Sidebar widgets
   juce::TextButton loadLocalBtn_, tone3000Btn_;
   juce::TextEditor searchBox_;
+  juce::ComboBox starterRigBox_;
   juce::String activeCategoryFilter_;
   std::vector<std::unique_ptr<juce::TextButton>> categoryPills_;
   juce::Viewport libraryViewport_;
@@ -863,6 +1035,8 @@ class VttrigStudioView : public juce::Component,
   ChainStripCanvas chainContent_;
   std::vector<ChainSlotEntry> chainSlots_;
   juce::TextButton chainQuickAddBtn_;
+  juce::TextButton gainDiagBtn_;
+  bool gainDiagEnabled_ = false;
 };
 
 }  // namespace t3k::ui
