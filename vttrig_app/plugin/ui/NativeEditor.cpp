@@ -168,52 +168,77 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
         return juce::JSON::toString(juce::var(obj.release()), true).toStdString();
       };
 
-      // 1. Default startup state
-      savePng("00_startup_studio.png");
-
-      // 2. Populate realistic multi-gear rig using real local .nam & .wav files
+      // Build pilot studio rig: Gate -> Green Drive -> Rodent -> [NAM Amp] -> [4x12 Cab] -> Petrol Delay
       const juce::String testDir =
           "C:/Users/gmveratti/Documents/vttrig/rea_guitar_nam/vttrig_app/test/files/";
       auto& proc = safe->processor_;
-      const std::string driveId = proc.addPedalBlock("VTTDRIVE", "");
-      const auto cabRes = proc.loadLocalTonePath(juce::File(testDir + "cab-ir-test.wav"), "");
-      const std::string cabId = cabRes["blockId"].toString().toStdString();
-      const auto comboRes = proc.loadLocalTonePath(juce::File(testDir + "a2-amp-cab-test.nam"), "");
-      const std::string comboId = comboRes["blockId"].toString().toStdString();
-      proc.addPedalBlock("VTTDELAY", "");
-      proc.addPedalBlock("VTTREVERB", "");
 
       if (auto* studio = findStudio(safe.getComponent())) {
-        studio->refreshNow();
-        // Find any restored Marshall/Amp head block in the chain
-        std::string ampId;
+        // Clear any previous session pedals so the 4 pilot pedals showcase cleanly
+        std::vector<std::string> oldPedals, nonPedals;
         for (const auto& item : safe->services_.chain.state().lane(ChainSide::left)) {
-          if (!item.isInsert && !item.tone.isPedal() && item.blockId != cabId && item.blockId != comboId) {
-            ampId = item.blockId;
-            break;
-          }
+          if (item.isInsert) continue;
+          if (item.tone.isPedal()) oldPedals.push_back(item.blockId);
+          else nonPedals.push_back(item.blockId);
         }
-        if (!driveId.empty()) {
-          studio->selectBlock(driveId);
-          savePng("01_stage_pedal_drive.png");
+        for (const auto& pid : oldPedals) safe->services_.chain.removeBlock(pid);
+
+        const std::string gateId = proc.addPedalBlock("VTTGATE", "");
+        const std::string driveId = proc.addPedalBlock("VTTDRIVE", "");
+        const std::string rodentId = proc.addPedalBlock("VTTDISTORTION", "");
+        const std::string delayId = proc.addPedalBlock("VTTDELAY", "");
+        const auto cabRes = proc.loadLocalTonePath(juce::File(testDir + "cab-ir-test.wav"), "");
+        const std::string cabId = cabRes["blockId"].toString().toStdString();
+
+        // Refresh chain state and build an exact permutation (including INSERT slots!)
+        // Order: Gate -> Green Drive -> Rodent -> [NAM Amp(s)] -> [4x12 Cab] -> Petrol Delay -> [Inserts]
+        safe->services_.chain.refresh(true);
+        std::vector<std::string> order;
+        auto pushIfPresent = [&](const std::string& id) {
+          if (!id.empty() && std::find(order.begin(), order.end(), id) == order.end())
+            order.push_back(id);
+        };
+        pushIfPresent(gateId);
+        pushIfPresent(driveId);
+        pushIfPresent(rodentId);
+        for (const auto& item : safe->services_.chain.state().lane(ChainSide::left)) {
+          if (!item.isInsert && !item.tone.isPedal() && item.blockId != cabId)
+            pushIfPresent(item.blockId);
         }
-        if (!ampId.empty()) {
-          studio->selectBlock(ampId);
-          savePng("02_stage_amp_head.png");
+        pushIfPresent(cabId);
+        pushIfPresent(delayId);
+        // Append any remaining blocks (including INSERT slots) so reorderBlocks accepts the permutation
+        for (const auto& item : safe->services_.chain.state().lane(ChainSide::left)) {
+          pushIfPresent(item.blockId);
         }
-        if (!cabId.empty()) {
-          studio->selectBlock(cabId);
-          savePng("03_stage_cab_4x12.png");
-        }
-        if (!comboId.empty()) {
-          studio->selectBlock(comboId);
-          savePng("04_stage_amp_combo.png");
-        }
+        if (order.size() > 1) safe->services_.chain.reorderBlocks(order);
+
+        studio->refreshNow();
+        if (!rodentId.empty()) studio->selectBlock(rodentId);
+        savePng("v2_01_studio_pilot_4pedals.png");
+
         studio->setGainDiagEnabled(true);
-        if (!driveId.empty()) {
-          studio->selectBlock(driveId);
-          savePng("05_gain_diag_hud.png");
-        }
+        savePng("v2_02_studio_gain_diag.png");
+        studio->setGainDiagEnabled(false);
+
+        studio->openLibrary(VttrigLibraryOverlay::Section::Pedals);
+        savePng("v2_03_library_pedals.png");
+
+        studio->openLibrary(VttrigLibraryOverlay::Section::Amps);
+        savePng("v2_04_library_amps.png");
+
+        studio->openLibrary(VttrigLibraryOverlay::Section::Presets);
+        savePng("v2_05_library_presets.png");
+
+        studio->closeLibrary();
+        safe->setSize(1280, 720);
+        savePng("v2_06_res_1280x720.png");
+
+        safe->setSize(1366, 768);
+        savePng("v2_07_res_1366x768.png");
+
+        safe->setSize(1680, 960);
+        savePng("v2_08_res_1680x960.png");
       }
       if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit();
     });

@@ -148,8 +148,9 @@ class VttReverbPedal final : public StereoPedal {
       tailL = std::tanh(tailL);
       tailR = std::tanh(tailR);
 
-      left[i] = dryL * (1.0f - mix * 0.5f) + tailL * mix;
-      right[i] = dryR * (1.0f - mix * 0.5f) + tailR * mix;
+      const float dryGain = 1.0f - sendGate * mix * 0.5f;
+      left[i] = dryL * dryGain + tailL * mix;
+      right[i] = dryR * dryGain + tailR * mix;
     }
   }
 

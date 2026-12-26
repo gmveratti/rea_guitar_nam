@@ -6,6 +6,7 @@
 #include "core/Help.h"
 #include "core/Paint.h"
 #include "core/Theme.h"
+#include "core/VttrigAssets.h"
 #include "widgets/Clickable.h"
 
 namespace t3k::ui {
@@ -18,17 +19,23 @@ constexpr int kLogoWidth = 160;
 constexpr int kLogoHeight = 24;  // 160 * 32 / 210, rounded like the browser
 }  // namespace
 
-// The wordmark links to tone3000.com.
+// Official VTTRIG brand wordmark
 class PluginHeader::LogoLink : public Clickable {
 public:
   LogoLink() : Clickable({}) {
-    setTitle("TONE3000");  // tone3000.com, to a screen reader
+    setTitle("VTTRIG");
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
-    onClick = [] { juce::URL("https://www.tone3000.com").launchInDefaultBrowser(); };
   }
   void paintButton(juce::Graphics& g, bool, bool) override {
-    Brand::drawLogo(g, getLocalBounds().toFloat());
+    const auto& logo = assets_->logo();
+    if (logo.isValid()) {
+      g.drawImage(logo, getLocalBounds().toFloat(), juce::RectanglePlacement::xLeft);
+    } else {
+      Brand::drawLogo(g, getLocalBounds().toFloat());
+    }
   }
+private:
+  juce::SharedResourcePointer<vttrig_ui::VttrigAssetBank> assets_;
 };
 
 PluginHeader::PluginHeader(Services& services)

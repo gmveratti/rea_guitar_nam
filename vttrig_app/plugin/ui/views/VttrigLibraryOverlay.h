@@ -1,0 +1,478 @@
+#pragma once
+
+// VTTRIG Library Overlay (Section 5: Biblioteca)
+// Full-width modal studio library with collapsible left navigation (Presets,
+// Pedais, Amps, Gabinetes), large photorealistic thumbnail grid/list in the
+// center, and detailed inspector + action panel on the right.
+
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <vttrig_dsp/pedal_factory.hpp>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/VttrigAssets.h"
+#include "services/Services.h"
+
+namespace t3k::ui {
+
+class VttrigLibraryOverlay : public juce::Component {
+ public:
+  enum class Section { Presets, Pedals, Amps, Cabinets };
+
+  explicit VttrigLibraryOverlay(Services& services, vttrig_ui::VttrigAssetBank& assets)
+      : services_(services), assets_(assets) {
+    setOpaque(true);
+
+    closeBtn_.setButtonText("X");
+    styleBtn(closeBtn_, juce::Colour(vttrig_ui::palette::kSurfaceElev), juce::Colour(vttrig_ui::palette::kIvory));
+    closeBtn_.onClick = [this] {
+      if (onClose) onClose();
+    };
+    addAndMakeVisible(closeBtn_);
+
+    const std::pair<const char*, Section> navs[] = {
+        {"Presets", Section::Presets},
+        {"Pedais", Section::Pedals},
+        {"Amps (NAM)", Section::Amps},
+        {"Gabinetes (IR)", Section::Cabinets},
+    };
+    for (const auto& [label, sec] : navs) {
+      auto b = std::make_unique<juce::TextButton>(label);
+      b->onClick = [this, sec] { setSection(sec); };
+      addAndMakeVisible(*b);
+      navBtns_.push_back({std::move(b), sec});
+    }
+
+    searchBox_.setTextToShowWhenEmpty("Buscar pedais, rigs ou capturas...",
+                                      juce::Colour(vttrig_ui::palette::kSecondary).withAlpha(0.6f));
+    searchBox_.setColour(juce::TextEditor::backgroundColourId, juce::Colour(vttrig_ui::palette::kBg));
+    searchBox_.setColour(juce::TextEditor::outlineColourId, juce::Colour(vttrig_ui::palette::kBorder));
+    searchBox_.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colour(vttrig_ui::palette::kSelection));
+    searchBox_.setColour(juce::TextEditor::textColourId, juce::Colour(vttrig_ui::palette::kIvory));
+    searchBox_.onTextChange = [this] { rebuildGrid(); };
+    addAndMakeVisible(searchBox_);
+
+    const std::pair<const char*, const char*> cats[] = {
+        {"Todos", ""}, {"Drive", "Drive"}, {"Dinamica", "Dynamics"},
+        {"Tom", "Tone"}, {"Modulacao", "Modulation"}, {"Tempo", "Time"}};
+    for (const auto& [lbl, cat] : cats) {
+      auto b = std::make_unique<juce::TextButton>(lbl);
+      const juce::String cStr(cat);
+      b->onClick = [this, cStr] {
+        catFilter_ = cStr;
+        updateCategoryPills();
+        rebuildGrid();
+      };
+      addAndMakeVisible(*b);
+      catBtns_.push_back({std::move(b), cStr});
+    }
+
+    gridViewport_.setViewedComponent(&gridContent_, false);
+    gridViewport_.setScrollBarsShown(true, false);
+    addAndMakeVisible(gridViewport_);
+
+    primaryActionBtn_.setButtonText("+ Adicionar ao Pedalboard");
+    styleBtn(primaryActionBtn_, juce::Colour(vttrig_ui::palette::kSelection), juce::Colour(vttrig_ui::palette::kBg));
+    primaryActionBtn_.onClick = [this] { triggerPrimaryAction(); };
+    addAndMakeVisible(primaryActionBtn_);
+
+    importLocalBtn_.setButtonText("Importar .NAM / .WAV");
+    styleBtn(importLocalBtn_, juce::Colour(vttrig_ui::palette::kSurfaceElev), juce::Colour(vttrig_ui::palette::kIvory));
+    importLocalBtn_.onClick = [this] {
+      if (onImportLocal) onImportLocal();
+    };
+    addAndMakeVisible(importLocalBtn_);
+
+    tone3000Btn_.setButtonText("Explorar TONE3000");
+    styleBtn(tone3000Btn_, juce::Colour(0xff2a1e14), juce::Colour(vttrig_ui::palette::kCopper));
+    tone3000Btn_.onClick = [this] {
+      if (onOpenTone3000) onOpenTone3000();
+    };
+    addAndMakeVisible(tone3000Btn_);
+
+    setSection(Section::Pedals);
+  }
+
+  ~VttrigLibraryOverlay() override { gridViewport_.setViewedComponent(nullptr, false); }
+
+  std::function<void()> onClose;
+  std::function<void(const std::string& pedalId)> onAddPedal;
+  std::function<void(int starterRigId)> onLoadStarterRig;
+  std::function<void()> onImportLocal;
+  std::function<void()> onOpenTone3000;
+
+  void setSection(Section sec) {
+    section_ = sec;
+    for (auto& n : navBtns_) {
+      const bool active = (n.sec == section_);
+      styleBtn(*n.btn,
+               active ? juce::Colour(vttrig_ui::palette::kSurfaceElev) : juce::Colours::transparentBlack,
+               active ? juce::Colour(vttrig_ui::palette::kSelection) : juce::Colour(vttrig_ui::palette::kSecondary));
+    }
+    const bool showCats = (section_ == Section::Pedals);
+    for (auto& c : catBtns_) c.btn->setVisible(showCats);
+    updateCategoryPills();
+
+    if (section_ == Section::Pedals) {
+      selectedPedalId_ = "VTTDISTORTION";
+      primaryActionBtn_.setButtonText("+ Adicionar ao Pedalboard");
+    } else if (section_ == Section::Presets) {
+      selectedPresetIdx_ = 1;
+      primaryActionBtn_.setButtonText("Carregar Rig no Estudio");
+    } else if (section_ == Section::Amps) {
+      primaryActionBtn_.setButtonText("Importar Captura .NAM");
+    } else {
+      primaryActionBtn_.setButtonText("Importar Gabinete .WAV (IR)");
+    }
+    rebuildGrid();
+    resized();
+    repaint();
+  }
+
+  void paint(juce::Graphics& g) override {
+    g.fillAll(juce::Colour(vttrig_ui::palette::kBg));
+
+    // Top bar
+    auto topBar = getLocalBounds().removeFromTop(48);
+    g.setColour(juce::Colour(vttrig_ui::palette::kSurface));
+    g.fillRect(topBar);
+    g.setColour(juce::Colour(vttrig_ui::palette::kBorder));
+    g.drawHorizontalLine(topBar.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
+
+    // Official VTTRIG logo + BIBLIOTECA title
+    const auto& logo = assets_.logo();
+    int tx = 16;
+    if (logo.isValid()) {
+      const float lh = 20.0f;
+      const float lw = lh * (static_cast<float>(logo.getWidth()) / std::max(1, logo.getHeight()));
+      g.drawImage(logo, juce::Rectangle<float>(16.0f, 14.0f, lw, lh),
+                  juce::RectanglePlacement::centred);
+      tx = static_cast<int>(16.0f + lw + 14.0f);
+    }
+    g.setColour(juce::Colour(vttrig_ui::palette::kCopper));
+    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+    g.drawText("|   BIBLIOTECA DE EQUIPAMENTOS", tx, 14, 280, 20, juce::Justification::centredLeft);
+
+    // Left nav surface
+    g.setColour(juce::Colour(vttrig_ui::palette::kSurface));
+    g.fillRect(navBounds_);
+    g.setColour(juce::Colour(vttrig_ui::palette::kBorder));
+    g.drawVerticalLine(navBounds_.getRight() - 1, static_cast<float>(navBounds_.getY()),
+                       static_cast<float>(navBounds_.getBottom()));
+
+    // Right inspector panel
+    g.setColour(juce::Colour(vttrig_ui::palette::kSurface));
+    g.fillRect(inspectorBounds_);
+    g.setColour(juce::Colour(vttrig_ui::palette::kBorder));
+    g.drawVerticalLine(inspectorBounds_.getX(), static_cast<float>(inspectorBounds_.getY()),
+                       static_cast<float>(inspectorBounds_.getBottom()));
+
+    // Section heading in center
+    auto hdr = centerBounds_.withHeight(28).reduced(14, 0);
+    g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
+    g.setFont(juce::FontOptions(17.0f, juce::Font::bold));
+    const char* heading = (section_ == Section::Pedals)   ? "Pedais VTTRIG DSP (24)"
+                          : (section_ == Section::Presets) ? "Rigs Iniciais de Fabrica (5)"
+                          : (section_ == Section::Amps)    ? "Amplificadores (Capturas NAM)"
+                                                           : "Gabinetes (Respostas ao Impulso IR)";
+    g.drawText(heading, hdr, juce::Justification::centredLeft);
+
+    paintInspector(g);
+  }
+
+  void resized() override {
+    auto r = getLocalBounds();
+    auto topBar = r.removeFromTop(48);
+    closeBtn_.setBounds(topBar.removeFromRight(42).reduced(6, 9));
+
+    const int navW = std::clamp(r.getWidth() / 6, 155, 195);
+    const int inspW = std::clamp(r.getWidth() / 4, 230, 290);
+    navBounds_ = r.removeFromLeft(navW);
+    inspectorBounds_ = r.removeFromRight(inspW);
+    centerBounds_ = r;
+
+    // Left nav buttons
+    auto nb = navBounds_.reduced(10, 12);
+    for (auto& n : navBtns_) {
+      n.btn->setBounds(nb.removeFromTop(32));
+      nb.removeFromTop(6);
+    }
+    nb.removeFromTop(10);
+    importLocalBtn_.setBounds(nb.removeFromBottom(30));
+    nb.removeFromBottom(6);
+    tone3000Btn_.setBounds(nb.removeFromBottom(30));
+
+    // Center search + category pills + grid
+    auto cb = centerBounds_.reduced(14, 8);
+    cb.removeFromTop(26);  // heading
+    searchBox_.setBounds(cb.removeFromTop(28));
+    cb.removeFromTop(8);
+    if (section_ == Section::Pedals) {
+      auto pillRow = cb.removeFromTop(24);
+      const int n = static_cast<int>(catBtns_.size());
+      const int pw = std::min(92, (pillRow.getWidth() - (n - 1) * 6) / std::max(1, n));
+      for (int i = 0; i < n; ++i) {
+        catBtns_[static_cast<size_t>(i)].btn->setBounds(pillRow.removeFromLeft(pw));
+        pillRow.removeFromLeft(6);
+      }
+      cb.removeFromTop(8);
+    }
+    gridViewport_.setBounds(cb);
+    layoutGrid();
+
+    // Inspector action button at bottom
+    auto ib = inspectorBounds_.reduced(14, 14);
+    primaryActionBtn_.setBounds(ib.removeFromBottom(36));
+  }
+
+ private:
+  static void styleBtn(juce::TextButton& b, juce::Colour bg, juce::Colour fg) {
+    b.setColour(juce::TextButton::buttonColourId, bg);
+    b.setColour(juce::TextButton::textColourOffId, fg);
+    b.setColour(juce::TextButton::textColourOnId, fg);
+  }
+
+  class GridCard : public juce::Component {
+   public:
+    GridCard(juce::String title, juce::String sub, const juce::Image* img, bool selected,
+             std::function<void()> onClick, std::function<void()> onDoubleClick)
+        : title_(std::move(title)),
+          sub_(std::move(sub)),
+          img_(img),
+          selected_(selected),
+          onClick_(std::move(onClick)),
+          onDoubleClick_(std::move(onDoubleClick)) {
+      setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+    void mouseUp(const juce::MouseEvent&) override {
+      if (onClick_) onClick_();
+    }
+    void mouseDoubleClick(const juce::MouseEvent&) override {
+      if (onDoubleClick_) onDoubleClick_();
+    }
+    void paint(juce::Graphics& g) override {
+      auto b = getLocalBounds().toFloat().reduced(2.0f);
+      g.setColour(juce::Colour(selected_ ? vttrig_ui::palette::kSurfaceElev : vttrig_ui::palette::kSurface));
+      g.fillRoundedRectangle(b, 8.0f);
+      g.setColour(juce::Colour(selected_ ? vttrig_ui::palette::kSelection : vttrig_ui::palette::kBorder));
+      g.drawRoundedRectangle(b, 8.0f, selected_ ? 1.8f : 1.0f);
+
+      auto imgBox = b.reduced(10.0f).removeFromTop(b.getHeight() - 48.0f);
+      if (img_ != nullptr && img_->isValid()) {
+        g.drawImage(*img_, imgBox, juce::RectanglePlacement::centred);
+      }
+      auto txtBox = b.reduced(8.0f, 6.0f).removeFromBottom(32.0f);
+      g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
+      g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+      g.drawFittedText(title_, txtBox.removeFromTop(16.0f).toNearestInt(), juce::Justification::centred, 1);
+      g.setColour(juce::Colour(vttrig_ui::palette::kSecondary));
+      g.setFont(juce::FontOptions(9.5f));
+      g.drawFittedText(sub_, txtBox.toNearestInt(), juce::Justification::centred, 1);
+    }
+
+   private:
+    juce::String title_, sub_;
+    const juce::Image* img_ = nullptr;
+    bool selected_ = false;
+    std::function<void()> onClick_;
+    std::function<void()> onDoubleClick_;
+  };
+
+  void updateCategoryPills() {
+    for (auto& c : catBtns_) {
+      const bool active = (catFilter_ == c.cat);
+      styleBtn(*c.btn,
+               active ? juce::Colour(vttrig_ui::palette::kSelection) : juce::Colour(vttrig_ui::palette::kSurfaceElev),
+               active ? juce::Colour(vttrig_ui::palette::kBg) : juce::Colour(vttrig_ui::palette::kSecondary));
+    }
+  }
+
+  void rebuildGrid() {
+    cards_.clear();
+    const juce::String q = searchBox_.getText().trim().toLowerCase();
+
+    if (section_ == Section::Pedals) {
+      for (const auto& entry : vttrig::dsp::pedalCatalog()) {
+        if (catFilter_.isNotEmpty() && juce::String(entry.category) != catFilter_) continue;
+        if (q.isNotEmpty() && !juce::String(entry.displayName).toLowerCase().contains(q) &&
+            !juce::String(entry.id).toLowerCase().contains(q))
+          continue;
+        const auto spec = assets_.specForPedal(entry.id);
+        const std::string pid = entry.id;
+        auto card = std::make_unique<GridCard>(
+            entry.displayName, entry.category, spec.chassis, selectedPedalId_ == pid,
+            [this, pid] {
+              selectedPedalId_ = pid;
+              rebuildGrid();
+              repaint();
+            },
+            [this, pid] {
+              if (onAddPedal) onAddPedal(pid);
+              if (onClose) onClose();
+            });
+        gridContent_.addAndMakeVisible(*card);
+        cards_.push_back(std::move(card));
+      }
+    } else if (section_ == Section::Presets) {
+      struct RigDef { int id; const char* name; const char* sub; const char* heroPedal; };
+      const RigDef rigs[] = {
+          {1, "Blues Drive + Spring", "Comp -> Green Drive -> Spring", "VTTDRIVE"},
+          {2, "Classic Rock Crunch", "Gate -> Golden OD -> Delay -> Plate", "VTTKLON"},
+          {3, "British Lead Boost", "Gate -> Range Boost -> Chorus -> Delay", "VTTTREBLE"},
+          {4, "Funk Auto-Wah", "Comp -> Auto-Wah -> EQ -> Spring", "VTTAUTOWAH"},
+          {5, "Ambient Swell", "Comp -> Optical Vibe -> Delay -> Plate", "VTTDELAY"},
+      };
+      for (const auto& r : rigs) {
+        if (q.isNotEmpty() && !juce::String(r.name).toLowerCase().contains(q)) continue;
+        const auto spec = assets_.specForPedal(r.heroPedal);
+        const int rid = r.id;
+        auto card = std::make_unique<GridCard>(
+            r.name, r.sub, spec.chassis, selectedPresetIdx_ == rid,
+            [this, rid] {
+              selectedPresetIdx_ = rid;
+              rebuildGrid();
+              repaint();
+            },
+            [this, rid] {
+              if (onLoadStarterRig) onLoadStarterRig(rid);
+              if (onClose) onClose();
+            });
+        gridContent_.addAndMakeVisible(*card);
+        cards_.push_back(std::move(card));
+      }
+    } else if (section_ == Section::Amps) {
+      auto card = std::make_unique<GridCard>(
+          "Importar Captura .NAM Local", "NAM A1 / A2 Full / A2 Lite", &assets_.ampHeadGraphite(), true,
+          [this] { if (onImportLocal) onImportLocal(); },
+          [this] { if (onImportLocal) onImportLocal(); });
+      gridContent_.addAndMakeVisible(*card);
+      cards_.push_back(std::move(card));
+
+      auto t3k = std::make_unique<GridCard>(
+          "Navegar TONE3000 (Online)", "Milhares de amps & rigs NAM", &assets_.ampHeadGraphite(), false,
+          [this] { if (onOpenTone3000) onOpenTone3000(); },
+          [this] { if (onOpenTone3000) onOpenTone3000(); });
+      gridContent_.addAndMakeVisible(*t3k);
+      cards_.push_back(std::move(t3k));
+    } else {
+      auto card = std::make_unique<GridCard>(
+          "Importar Gabinete .WAV (IR)", "1x12, 2x12, 4x12 Mono/Stereo", &assets_.cab4x12Graphite(), true,
+          [this] { if (onImportLocal) onImportLocal(); },
+          [this] { if (onImportLocal) onImportLocal(); });
+      gridContent_.addAndMakeVisible(*card);
+      cards_.push_back(std::move(card));
+    }
+    layoutGrid();
+  }
+
+  void layoutGrid() {
+    const int availW = std::max(240, gridViewport_.getWidth() - 12);
+    const int cols = std::max(2, availW / 148);
+    const int gap = 10;
+    const int cardW = (availW - (cols - 1) * gap) / cols;
+    const int cardH = 148;
+    int x = 0, y = 0, col = 0;
+    for (auto& c : cards_) {
+      c->setBounds(x, y, cardW, cardH);
+      if (++col >= cols) {
+        col = 0;
+        x = 0;
+        y += cardH + gap;
+      } else {
+        x += cardW + gap;
+      }
+    }
+    const int totalH = (col == 0 ? y : y + cardH + gap) + 8;
+    gridContent_.setSize(availW, std::max(totalH, gridViewport_.getHeight()));
+  }
+
+  void paintInspector(juce::Graphics& g) {
+    auto b = inspectorBounds_.reduced(14, 16);
+    b.removeFromBottom(46);  // primary action button
+    auto preview = b.removeFromTop(185);
+    g.setColour(juce::Colour(vttrig_ui::palette::kBg));
+    g.fillRoundedRectangle(preview.toFloat(), 8.0f);
+    g.setColour(juce::Colour(vttrig_ui::palette::kBorder));
+    g.drawRoundedRectangle(preview.toFloat(), 8.0f, 1.0f);
+
+    juce::String title, badge, desc;
+    const juce::Image* img = nullptr;
+    if (section_ == Section::Pedals) {
+      const auto spec = assets_.specForPedal(selectedPedalId_);
+      img = spec.chassis;
+      title = spec.shortModel;
+      badge = spec.subtitle;
+      desc = "Modulo DSP nativo VTTRIG em tempo real (zero alocacoes, 44.1/48/96 kHz). "
+             "Duplo clique ou clique abaixo para inserir na cadeia de sinal.";
+    } else if (section_ == Section::Presets) {
+      img = &assets_.ampHeadGraphite();
+      title = "Starter Rig #" + juce::String(selectedPresetIdx_);
+      badge = "PRESET DE FABRICA VTTRIG";
+      desc = "Carrega pedais calibrados preservando qualquer captura NAM/IR ja carregada no seu estudio.";
+    } else if (section_ == Section::Amps) {
+      img = &assets_.ampHeadGraphite();
+      title = "Capturas NAM A1 / A2";
+      badge = "MODO LOCAL OU TONE3000";
+      desc = "Carregue arquivos .nam locais sem login ou navegue na biblioteca TONE3000 sob demanda.";
+    } else {
+      img = &assets_.cab4x12Graphite();
+      title = "Gabinetes por IR (.WAV)";
+      badge = "CONVOLUCAO ZERO-LATENCY";
+      desc = "Combine qualquer cabecote NAM com respostas ao impulso 1x12, 2x12 ou 4x12 em mono ou estereo.";
+    }
+
+    if (img != nullptr && img->isValid()) {
+      g.drawImage(*img, preview.reduced(14).toFloat(), juce::RectanglePlacement::centred);
+    }
+
+    b.removeFromTop(12);
+    g.setColour(juce::Colour(vttrig_ui::palette::kCopper));
+    g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    g.drawText(badge, b.removeFromTop(16), juce::Justification::centredLeft);
+
+    g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
+    g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
+    g.drawText(title, b.removeFromTop(24), juce::Justification::centredLeft);
+
+    b.removeFromTop(6);
+    g.setColour(juce::Colour(vttrig_ui::palette::kSecondary));
+    g.setFont(juce::FontOptions(11.5f));
+    g.drawFittedText(desc, b.removeFromTop(90), juce::Justification::topLeft, 5);
+  }
+
+  void triggerPrimaryAction() {
+    if (section_ == Section::Pedals && !selectedPedalId_.empty()) {
+      if (onAddPedal) onAddPedal(selectedPedalId_);
+      if (onClose) onClose();
+    } else if (section_ == Section::Presets) {
+      if (onLoadStarterRig) onLoadStarterRig(selectedPresetIdx_);
+      if (onClose) onClose();
+    } else {
+      if (onImportLocal) onImportLocal();
+    }
+  }
+
+  struct NavItem { std::unique_ptr<juce::TextButton> btn; Section sec; };
+  struct CatItem { std::unique_ptr<juce::TextButton> btn; juce::String cat; };
+
+  Services& services_;
+  vttrig_ui::VttrigAssetBank& assets_;
+  Section section_ = Section::Pedals;
+  juce::String catFilter_;
+  std::string selectedPedalId_ = "VTTDISTORTION";
+  int selectedPresetIdx_ = 1;
+
+  juce::Rectangle<int> navBounds_, centerBounds_, inspectorBounds_;
+  juce::TextButton closeBtn_, primaryActionBtn_, importLocalBtn_, tone3000Btn_;
+  juce::TextEditor searchBox_;
+  std::vector<NavItem> navBtns_;
+  std::vector<CatItem> catBtns_;
+  juce::Viewport gridViewport_;
+  juce::Component gridContent_;
+  std::vector<std::unique_ptr<GridCard>> cards_;
+};
+
+}  // namespace t3k::ui

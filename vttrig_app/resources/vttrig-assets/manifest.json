@@ -1,0 +1,134 @@
+{
+  "version": "1.0.0",
+  "palette": {
+    "background": "#0C1012",
+    "surface": "#151B1D",
+    "border": "#303A3D",
+    "ivory": "#F1E9D8",
+    "secondaryText": "#A6B2B5",
+    "copper": "#C68455",
+    "selection": "#51C5B5",
+    "ledActive": "#FFB544",
+    "overload": "#EF4444"
+  },
+  "assets": [
+    {
+      "id": "vttrig_logo",
+      "file": "vttrig_logo.png",
+      "category": "brand",
+      "origin": "User-provided VTTRIG official brand logo (VTT Solutions)",
+      "license": "Proprietary / VTT Solutions",
+      "masterSize": [512, 93]
+    },
+    {
+      "id": "studio_backdrop",
+      "file": "studio_backdrop.png",
+      "category": "scene",
+      "origin": "Original VTTRIG nocturnal studio render",
+      "license": "Original VTTRIG asset",
+      "masterSize": [1344, 756]
+    },
+    {
+      "id": "amp_head_graphite",
+      "file": "amp_head_graphite.png",
+      "category": "amp_head",
+      "aspectRatio": 2.188,
+      "origin": "Original VTTRIG graphite tolex amp head render",
+      "license": "Original VTTRIG asset",
+      "anchors": {
+        "namePlaque": [0.22, 0.28, 0.56, 0.24],
+        "faceplate": [0.09, 0.65, 0.82, 0.22],
+        "led": [0.14, 0.76]
+      }
+    },
+    {
+      "id": "cab_4x12_graphite",
+      "file": "cab_4x12_graphite.png",
+      "category": "cabinet",
+      "aspectRatio": 1.022,
+      "origin": "Original VTTRIG 4x12 graphite cabinet render",
+      "license": "Original VTTRIG asset",
+      "anchors": {
+        "badge": [0.34, 0.44, 0.32, 0.12]
+      }
+    },
+    {
+      "id": "pedal_rodent_matte",
+      "file": "pedal_rodent_matte.png",
+      "category": "stompbox",
+      "pedalIds": ["VTTDISTORTION", "VTTWAH", "VTTTREBLE"],
+      "aspectRatio": 0.779,
+      "knobRowY": 0.24,
+      "ledPos": [0.50, 0.46],
+      "labelY": 0.54,
+      "footswitchPos": [0.50, 0.80],
+      "origin": "Original VTTRIG matte steel chassis render",
+      "license": "Original VTTRIG asset"
+    },
+    {
+      "id": "pedal_drive_pine",
+      "file": "pedal_drive_pine.png",
+      "category": "stompbox",
+      "pedalIds": ["VTTDRIVE", "VTTTREMOLO", "VTTBOOST"],
+      "aspectRatio": 0.749,
+      "knobRowY": 0.24,
+      "ledPos": [0.50, 0.46],
+      "labelY": 0.54,
+      "footswitchPos": [0.50, 0.80],
+      "origin": "Original VTTRIG pine-green satin chassis render",
+      "license": "Original VTTRIG asset"
+    },
+    {
+      "id": "pedal_gate_aluminium",
+      "file": "pedal_gate_aluminium.png",
+      "category": "stompbox",
+      "pedalIds": ["VTTGATE", "VTTCOMP", "VTTSUSTAIN", "VTTEQ", "VTTPLATE"],
+      "aspectRatio": 0.622,
+      "knobRowY": 0.24,
+      "ledPos": [0.50, 0.46],
+      "labelY": 0.54,
+      "footswitchPos": [0.50, 0.80],
+      "origin": "Original VTTRIG raw brushed aluminum chassis render",
+      "license": "Original VTTRIG asset"
+    },
+    {
+      "id": "pedal_delay_petrol",
+      "file": "pedal_delay_petrol.png",
+      "category": "stompbox_wide",
+      "pedalIds": ["VTTDELAY", "VTTCHORUS", "VTTSPRING", "VTTREVERB", "VTTBITCRUSH", "VTTUNIVIBE"],
+      "aspectRatio": 1.320,
+      "knobRowY": 0.27,
+      "ledPos": [0.50, 0.50],
+      "labelY": 0.57,
+      "footswitchPos": [0.50, 0.80],
+      "origin": "Original VTTRIG petrol-blue double-wide chassis render",
+      "license": "Original VTTRIG asset"
+    },
+    {
+      "id": "pedal_klon_brass",
+      "file": "pedal_klon_brass.png",
+      "category": "stompbox_wide",
+      "pedalIds": ["VTTKLON", "VTTROTARY", "VTTOCTAVER", "VTTPHASER"],
+      "aspectRatio": 1.347,
+      "knobRowY": 0.27,
+      "ledPos": [0.50, 0.50],
+      "labelY": 0.57,
+      "footswitchPos": [0.50, 0.80],
+      "origin": "Original VTTRIG aged brushed brass chassis render",
+      "license": "Original VTTRIG asset"
+    },
+    {
+      "id": "pedal_fuzz_crimson",
+      "file": "pedal_fuzz_crimson.png",
+      "category": "stompbox",
+      "pedalIds": ["VTTFUZZ", "VTTFLANGER", "VTTAUTOWAH"],
+      "aspectRatio": 0.803,
+      "knobRowY": 0.24,
+      "ledPos": [0.50, 0.46],
+      "labelY": 0.54,
+      "footswitchPos": [0.50, 0.80],
+      "origin": "Original VTTRIG oxblood crimson steel chassis render",
+      "license": "Original VTTRIG asset"
+    }
+  ]
+}

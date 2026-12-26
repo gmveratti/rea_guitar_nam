@@ -122,8 +122,9 @@ class VttDelayPedal final : public StereoPedal {
       }
 
       write_ = (write_ + 1) % len;
-      left[i] = dryL * (1.0f - mix * 0.5f) + echoL * mix;
-      right[i] = dryR * (1.0f - mix * 0.5f) + echoR * mix;
+      const float dryGain = 1.0f - sendGate * mix * 0.5f;
+      left[i] = dryL * dryGain + echoL * mix;
+      right[i] = dryR * dryGain + echoR * mix;
     }
   }
 

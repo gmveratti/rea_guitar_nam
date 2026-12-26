@@ -18,6 +18,7 @@ class VttPlatePedal final : public StereoPedal {
   const char* id() const noexcept override { return "VTTPLATE"; }
   const char* displayName() const noexcept override { return "VTT Plate"; }
   const char* category() const noexcept override { return "Time"; }
+  bool supportsTrails() const noexcept override { return true; }
 
   const std::vector<ParamDescriptor>& paramDescriptors() const override {
     static const std::vector<ParamDescriptor> kParams = {

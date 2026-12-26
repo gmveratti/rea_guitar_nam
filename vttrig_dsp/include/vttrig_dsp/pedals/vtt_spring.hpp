@@ -18,6 +18,7 @@ class VttSpringPedal final : public StereoPedal {
   const char* id() const noexcept override { return "VTTSPRING"; }
   const char* displayName() const noexcept override { return "VTT Spring"; }
   const char* category() const noexcept override { return "Time"; }
+  bool supportsTrails() const noexcept override { return true; }
 
   const std::vector<ParamDescriptor>& paramDescriptors() const override {
     static const std::vector<ParamDescriptor> kParams = {
