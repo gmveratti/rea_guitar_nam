@@ -1,3 +1,4 @@
+#include <vttrig_dsp/starter_rigs.hpp>
 #include <vttrig_dsp/pedal_factory.hpp>
 
 #include <cmath>
@@ -34,6 +35,32 @@ float maxAbsDiff(const std::vector<float>& a, const std::vector<float>& b) {
   float m = 0.0f;
   for (size_t i = 0; i < a.size(); ++i) m = std::max(m, std::abs(a[i] - b[i]));
   return m;
+}
+
+void testStarterRigs() {
+  int controls = 0;
+  for (int id = 1; id <= 5; ++id) {
+    auto rig = starterRig(id);
+    require(!rig.pre.empty() && !rig.post.empty(), "Incomplete factory rig " + std::to_string(id));
+    for (const auto* group : {&rig.pre, &rig.post}) {
+      for (const auto& spec : *group) {
+        auto pedal = createPedalById(spec.id);
+        require(pedal != nullptr, spec.id);
+        pedal->prepare(48000, 128);
+        for (const auto& [key, value] : spec.params) {
+          bool found = false;
+          for (const auto& d : pedal->paramDescriptors())
+            if (d.id == key) found = true;
+          const auto label = std::string(spec.id) + "." + key;
+          require(found, "Unknown control " + label);
+          pedal->setParameter(key, value);
+          require(std::abs(pedal->getParameter(key) - value) < 1e-4f, "Invalid value " + label);
+          ++controls;
+        }
+      }
+    }
+  }
+  std::cout << "[PASS] Factory rig controls: " << controls << '\n';
 }
 
 void testAllPedalsStabilityAndRates() {
@@ -207,7 +234,7 @@ void testDelayAndReverbTrailsOnBypass() {
 }
 
 void testLongDurationStress() {
-  // 60 seconds of continuous audio at 48 kHz across all 15 pedals in series!
+  // 60 seconds of continuous audio at 48 kHz across all catalog pedals in series!
   const double sr = 48000.0;
   const int bs = 128;
   const int blocks = static_cast<int>((60.0 * sr) / bs);
@@ -238,6 +265,7 @@ void testLongDurationStress() {
 
 int main() {
   try {
+    testStarterRigs();
     testAllPedalsStabilityAndRates();
     testAudibleEffectProcessing();
     testDelayAndReverbTrailsOnBypass();

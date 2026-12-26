@@ -13,10 +13,10 @@ namespace t3k::ui {
 
 namespace {
 constexpr int kPadX = 24;
-constexpr int kGroupGap = 40;  // between header items
+constexpr int kGroupGap = 36;  // between header items
 constexpr int kPairGap = 16;   // tight pairs (undo/redo)
 constexpr int kLogoWidth = 160;
-constexpr int kLogoHeight = 24;  // 160 * 32 / 210, rounded like the browser
+constexpr int kLogoHeight = 26;  // 160 * 32 / 210, rounded like the browser
 }  // namespace
 
 // Official VTTRIG brand wordmark
@@ -133,7 +133,7 @@ void PluginHeader::paint(juce::Graphics& g) {
 }
 
 void PluginHeader::resized() {
-  // The 1px bottom border is inside the 64px box; items centre in the 63px
+  // The 1px bottom border is inside the header; items centre in the 63px
   // content row like the flex container did.
   auto area = getLocalBounds().withTrimmedBottom(1).reduced(kPadX, 0);
   // 31.5 in the browser; rounding up puts even-height boxes where the

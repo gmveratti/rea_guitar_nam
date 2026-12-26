@@ -15,6 +15,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vttrig_dsp/pedal_factory.hpp>
+#include <vttrig_dsp/starter_rigs.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -59,6 +60,12 @@ class VttrigStudioView : public juce::Component,
 
   void selectBlock(const std::string& blockId) {
     selectedBlockId_ = blockId;
+    int ordinal = 0;
+    for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
+      if (item.isInsert) continue;
+      if (item.blockId == blockId) { railStart_ = std::max(0, ordinal - 2); break; }
+      ++ordinal;
+    }
     services_.chain.refresh(true);
     rebuildPedalboard();
     updateSelectionToolbar();
@@ -85,7 +92,9 @@ class VttrigStudioView : public juce::Component,
     repaint();
   }
 
-  void openLibrary(VttrigLibraryOverlay::Section sec) {
+  void openLibrary(VttrigLibraryOverlay::Section sec, std::string anchor = {}, bool before = false) {
+    insertAnchor_ = std::move(anchor);
+    insertBefore_ = before;
     libraryOverlay_->setSection(sec);
     libraryOverlay_->setVisible(true);
     libraryOverlay_->toFront(true);
@@ -113,7 +122,7 @@ class VttrigStudioView : public juce::Component,
     auto r = getLocalBounds();
     const int totalH = std::max(300, r.getHeight());
     const int sceneH = std::clamp(static_cast<int>(totalH * 0.44f), 150, 380);
-    const int railH = std::clamp(static_cast<int>(totalH * 0.14f), 54, 78);
+    const int railH = std::clamp(static_cast<int>(totalH * 0.10f), 46, 58);
 
     sceneBounds_ = r.removeFromTop(sceneH);
     railBounds_ = r.removeFromBottom(railH);
@@ -121,20 +130,20 @@ class VttrigStudioView : public juce::Component,
 
     // Floating studio scene action pills (subtle, non-intrusive)
     auto topStrip = sceneBounds_.reduced(14, 10).removeFromTop(26);
-    libraryBtn_.setBounds(topStrip.removeFromLeft(116));
-    topStrip.removeFromLeft(8);
-    importNamBtn_.setBounds(topStrip.removeFromLeft(112));
-    topStrip.removeFromLeft(8);
-    tone3000Btn_.setBounds(topStrip.removeFromLeft(96));
+    libraryBtn_.setBounds(topStrip.removeFromLeft(94));
+    topStrip.removeFromLeft(6);
+    importNamBtn_.setBounds(topStrip.removeFromLeft(80));
+    topStrip.removeFromLeft(6);
+    tone3000Btn_.setBounds(topStrip.removeFromLeft(84));
 
     // Right-side selected block controls (including Hybrid DSP <-> NAM swap)
     removeBtn_.setBounds(topStrip.removeFromRight(68));
     topStrip.removeFromRight(6);
     dupBtn_.setBounds(topStrip.removeFromRight(42));
     topStrip.removeFromRight(6);
-    hybridModeBtn_.setBounds(topStrip.removeFromRight(108));
+    hybridModeBtn_.setBounds(topStrip.removeFromRight(88));
     topStrip.removeFromRight(6);
-    inspectBtn_.setBounds(topStrip.removeFromRight(102));
+    inspectBtn_.setBounds(topStrip.removeFromRight(70));
 
     // Compute Amp Head & 4x12 Cab clickable rects inside sceneBounds_
     layoutAmpAndCabRects();
@@ -156,7 +165,9 @@ class VttrigStudioView : public juce::Component,
 
   void mouseUp(const juce::MouseEvent& e) override {
     const auto pt = e.position;
-    if (ampHeadRect_.contains(pt)) {
+    const bool label = pt.x >= 16 && pt.x < 16 + std::min(246.0f, cabRect_.getX() - 34);
+    const float dy = sceneBounds_.getBottom() - pt.y;
+    if (ampHeadRect_.contains(pt) || (label && dy >= 57 && dy <= 103)) {
       const auto* amp = findFirstAmpBlock();
       if (amp != nullptr) {
         selectBlock(amp->blockId);
@@ -165,13 +176,18 @@ class VttrigStudioView : public juce::Component,
       }
       return;
     }
-    if (cabRect_.contains(pt)) {
+    if ((sceneBounds_.toFloat().contains(pt) && cabRect_.contains(pt)) || (label && dy >= 8 && dy <= 54)) {
       const auto* cab = findFirstCabBlock();
       if (cab != nullptr) {
         selectBlock(cab->blockId);
       } else {
         openLibrary(VttrigLibraryOverlay::Section::Cabinets);
       }
+      return;
+    }
+    if (prevRail_.contains(pt) || nextRail_.contains(pt)) {
+      railStart_ += prevRail_.contains(pt) ? -1 : 1;
+      repaint(railBounds_);
       return;
     }
     // Click on signal rail pill selects that block
@@ -212,7 +228,7 @@ class VttrigStudioView : public juce::Component,
     };
     addAndMakeVisible(tone3000Btn_);
 
-    inspectBtn_.setButtonText("EQ / AVANCADO");
+    inspectBtn_.setButtonText("EDITAR");
     styleBtn(inspectBtn_, juce::Colour(vttrig_ui::palette::kSurface).withAlpha(0.92f),
              juce::Colour(vttrig_ui::palette::kIvory));
     inspectBtn_.onClick = [this] {
@@ -238,13 +254,14 @@ class VttrigStudioView : public juce::Component,
     styleBtn(dupBtn_, juce::Colour(vttrig_ui::palette::kSurface).withAlpha(0.92f),
              juce::Colour(vttrig_ui::palette::kSecondary));
     dupBtn_.onClick = [this] {
-      if (const auto* item = findSelectedItem()) {
-        if (item->tone.isPedal()) {
-          const std::string copyId =
-              services_.backend.addPedalBlock(item->tone.pedalTypeId.toStdString(), firstInsertId());
-          if (!copyId.empty()) selectedBlockId_ = copyId;
-          services_.chain.refresh(true);
-        }
+      int index = 0;
+      for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
+        ++index;
+        if (item.blockId != selectedBlockId_ || !item.tone.isPedal()) continue;
+        const auto id = item.blockId;
+        const auto copy = services_.chain.duplicateBlock(id, ChainSide::left, index);
+        if (!copy.empty()) selectBlock(copy);
+        return;
       }
     };
     addAndMakeVisible(dupBtn_);
@@ -285,8 +302,20 @@ class VttrigStudioView : public juce::Component,
     libraryOverlay_->onClose = [this] { closeLibrary(); };
     libraryOverlay_->onAddPedal = [this](const std::string& pid) {
       const std::string newId = services_.backend.addPedalBlock(pid, firstInsertId());
-      if (!newId.empty()) selectedBlockId_ = newId;
+      if (newId.empty()) return;
+      selectedBlockId_ = newId;
       services_.chain.refresh(true);
+      if (!insertAnchor_.empty()) {
+        std::vector<std::string> ids;
+        for (const auto& it : services_.chain.state().lane(ChainSide::left))
+          if (it.blockId != newId) ids.push_back(it.blockId);
+        auto pos = std::find(ids.begin(), ids.end(), insertAnchor_);
+        if (pos != ids.end()) {
+          if (!insertBefore_) ++pos;
+          ids.insert(pos, newId);
+          services_.chain.reorderBlocks(ids);
+        }
+      }
     };
     libraryOverlay_->onLoadStarterRig = [this](int rigId) { applyFactoryStarterRig(rigId); };
     libraryOverlay_->onImportLocal = [this] {
@@ -303,13 +332,14 @@ class VttrigStudioView : public juce::Component,
   // ---- Photorealistic Nocturnal Studio Scene (Amp Head seated on 4x12 Cab) ----
   void layoutAmpAndCabRects() {
     const auto b = sceneBounds_.toFloat();
-    const float cabH = b.getHeight() * 0.65f;
+    // A close-up of the stack. The board masks the lower speakers.
+    const float cabH = std::min(b.getHeight() * 1.20f, b.getWidth() * 0.38f);
     const float cabW = cabH * 1.12f;
-    const float headH = b.getHeight() * 0.38f;
+    const float headH = std::min(b.getHeight() * 0.43f, b.getWidth() * 0.134f);
     const float headW = headH * 2.22f;
     const float cx = b.getCentreX();
     // Seat the cabinet firmly on the walnut studio floor near bottom of scene
-    const float cabBottom = b.getBottom() + 6.0f;
+    const float cabBottom = b.getY() + headH + 4.0f + cabH;
     cabRect_ = juce::Rectangle<float>(cx - cabW * 0.5f, cabBottom - cabH, cabW, cabH);
     // Seat the amp head directly on top of the 4x12 cabinet (zero floating!)
     ampHeadRect_ = juce::Rectangle<float>(cx - headW * 0.5f, cabRect_.getY() - headH + 5.0f, headW, headH);
@@ -317,12 +347,15 @@ class VttrigStudioView : public juce::Component,
 
   void paintStudioScene(juce::Graphics& g) {
     const auto b = sceneBounds_.toFloat();
+    juce::Graphics::ScopedSaveState sceneClip(g);
+    g.reduceClipRegion(sceneBounds_);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     const auto& bg = assets_->studioBackdrop();
     if (bg.isValid()) {
       g.drawImage(bg, b, juce::RectanglePlacement::fillDestination);
       // Subtle nocturnal studio vignette so the amp stack pops cleanly
       juce::ColourGradient vig(juce::Colour(0x220c1012), b.getCentre(),
-                               juce::Colour(0xcc0c1012), b.getTopLeft(), true);
+                               juce::Colour(0x990c1012), b.getTopLeft(), true);
       g.setGradientFill(vig);
       g.fillRect(b);
       juce::ColourGradient bottomFade(juce::Colours::transparentBlack, b.getCentreX(), b.getBottom() - 26.0f,
@@ -369,55 +402,32 @@ class VttrigStudioView : public juce::Component,
       g.drawRoundedRectangle(ampHeadRect_.reduced(1.0f), 6.0f, 2.0f);
     }
 
-    // Amp nameplate & honest NAM Snapshot readout on the brushed aluminum faceplate
-    const juce::String ampTitle =
-        (ampBlock != nullptr) ? ampBlock->tone.title : "CLIQ. PARA CARREGAR AMP (.NAM)";
-    const auto plaque = juce::Rectangle<float>(
-        ampHeadRect_.getX() + ampHeadRect_.getWidth() * 0.18f,
-        ampHeadRect_.getY() + ampHeadRect_.getHeight() * 0.30f,
-        ampHeadRect_.getWidth() * 0.64f, ampHeadRect_.getHeight() * 0.24f);
-    g.setColour(juce::Colour(0xaa0c1012));
-    g.fillRoundedRectangle(plaque, 3.0f);
-    g.setColour(juce::Colour(vttrig_ui::palette::kCopper).withAlpha(0.75f));
-    g.drawRoundedRectangle(plaque, 3.0f, 0.9f);
-    g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
-    g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
-    g.drawFittedText(ampTitle.toUpperCase(), plaque.reduced(6.0f, 1.0f).toNearestInt(),
-                     juce::Justification::centred, 1, 0.72f);
-
-    // Real amber power jewel LED + honest NAM status on the lower brushed faceplate
-    const bool ampActive = (ampBlock != nullptr && ampBlock->params.enabled);
+    // Keep capture names off the grille and controls.
+    const auto infoWidth = std::min(246, static_cast<int>(cabRect_.getX()) - 34);
+    auto caption = [&](int y, const juce::String& kind, const juce::String& title) {
+      if (infoWidth < 80) return;
+      auto box = juce::Rectangle<int>(16, y, infoWidth, 46);
+      g.setColour(juce::Colour(0xc00c1012));
+      g.fillRoundedRectangle(box.toFloat(), 5.0f);
+      box.reduce(9, 3);
+      g.setColour(juce::Colour(vttrig_ui::palette::kCopper));
+      g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+      g.drawText(kind, box.removeFromTop(13), juce::Justification::centredLeft);
+      g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
+      g.setFont(juce::FontOptions(12.0f));
+      g.drawFittedText(title, box, juce::Justification::centredLeft, 2, 0.85f);
+    };
+    caption(sceneBounds_.getBottom() - 103, "AMP   /   NAM",
+            ampBlock ? ampBlock->tone.title : juce::String("Escolher amplificador"));
+    caption(sceneBounds_.getBottom() - 54, "CAB   /   IR",
+            cabBlock ? cabBlock->tone.title : juce::String("Sem IR externo"));
     vttrig_ui::drawBoutiqueLed(g, ampHeadRect_.getX() + ampHeadRect_.getWidth() * 0.13f,
                                ampHeadRect_.getY() + ampHeadRect_.getHeight() * 0.76f,
-                               4.0f, ampActive);
-    const auto fpLabel = juce::Rectangle<float>(
-        ampHeadRect_.getX() + ampHeadRect_.getWidth() * 0.19f,
-        ampHeadRect_.getY() + ampHeadRect_.getHeight() * 0.68f,
-        ampHeadRect_.getWidth() * 0.70f, ampHeadRect_.getHeight() * 0.16f);
-    g.setColour(juce::Colour(vttrig_ui::palette::kIvory).withAlpha(0.75f));
-    g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-    const juce::String fpText =
-        (ampBlock != nullptr)
-            ? ("NAM CAPTURE SNAPSHOT  |  IN " +
-               juce::String((ampBlock->params.inputGain - 0.5) * 48.0, 1) + " dB  |  OUT " +
-               juce::String((ampBlock->params.outputGain - 0.5) * 48.0, 1) + " dB")
-            : "CLIQUE NO CABECOTE PARA IMPORTAR UM MODELO .NAM";
-    g.drawFittedText(fpText, fpLabel.toNearestInt(), juce::Justification::centredLeft, 1, 0.78f);
-
-    // Subtle cab badge
-    if (cabBlock != nullptr) {
-      auto cabTag = juce::Rectangle<float>(cabRect_.getCentreX() - 62.0f, cabRect_.getCentreY() - 9.0f,
-                                           124.0f, 18.0f);
-      g.setColour(juce::Colour(0xcc0c1012));
-      g.fillRoundedRectangle(cabTag, 3.0f);
-      g.setColour(juce::Colour(vttrig_ui::palette::kCopper).withAlpha(0.75f));
-      g.drawRoundedRectangle(cabTag, 3.0f, 0.8f);
-      g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
-      g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-      g.drawFittedText(cabBlock->tone.title.toUpperCase(), cabTag.reduced(4.0f, 0.0f).toNearestInt(),
-                       juce::Justification::centred, 1, 0.75f);
-    }
-
+                               4.0f, ampBlock && ampBlock->params.enabled);
+    g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
+    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    g.drawText("VTTRIG", ampHeadRect_.withHeight(ampHeadRect_.getHeight() * 0.82f).toNearestInt(),
+               juce::Justification::centred);
     // Optional live Gain Staging HUD on top-right of scene for selected block
     if (gainDiagEnabled_) {
       if (const auto* sel = findSelectedItem()) {
@@ -497,7 +507,7 @@ class VttrigStudioView : public juce::Component,
       // Petrol-teal selection border
       if (selected_) {
         g.setColour(juce::Colour(vttrig_ui::palette::kSelection));
-        g.drawRoundedRectangle(chassisRect.reduced(1.0f), 8.0f, 2.0f);
+        g.fillRoundedRectangle(chassisRect.getCentreX() - 21, chassisRect.getBottom() - 1, 42, 2, 1);
       }
       if (dropHighlight_) {
         g.setColour(juce::Colour(vttrig_ui::palette::kSelection));
@@ -716,19 +726,28 @@ class VttrigStudioView : public juce::Component,
     int ord = 0;
     for (const auto& item : lane) {
       if (item.isInsert) continue;
-      if (!item.tone.isPedal() && firstAmpOrder == 9999) firstAmpOrder = ord;
+      if (isAmpItem(item) && firstAmpOrder == 9999) firstAmpOrder = ord;
       ++ord;
     }
 
-    auto makePlus = [this] {
+    auto makePlus = [this](std::string anchor, bool before) {
       auto b = std::make_unique<juce::TextButton>("+");
       styleBtn(*b, juce::Colour(vttrig_ui::palette::kSurface), juce::Colour(vttrig_ui::palette::kCopper));
-      b->onClick = [this] { openLibrary(VttrigLibraryOverlay::Section::Pedals); };
+      b->onClick = [this, anchor, before] {
+        openLibrary(VttrigLibraryOverlay::Section::Pedals, anchor, before);
+      };
       boardContent_.addAndMakeVisible(*b);
       plusBtns_.push_back(std::move(b));
     };
 
-    makePlus();
+    // First gap precedes the first pedal, or the amp in an empty board.
+    std::string first;
+    for (const auto& item : lane) {
+      if (item.isInsert) continue;
+      if (first.empty()) first = item.blockId;
+      if (item.tone.isPedal()) { first = item.blockId; break; }
+    }
+    makePlus(first, true);
     ord = 0;
     for (const auto& item : lane) {
       if (item.isInsert) continue;
@@ -744,14 +763,14 @@ class VttrigStudioView : public juce::Component,
           [this, bid](const std::string& draggedId) { reorderBlockBefore(draggedId, bid); });
       boardContent_.addAndMakeVisible(*pw);
       pedalWidgets_.push_back(std::move(pw));
-      makePlus();
+      makePlus(bid, false);
     }
     layoutPedalboardItems();
   }
 
   void layoutPedalboardItems() {
     const int availH = std::max(145, boardViewport_.getHeight() - 10);
-    const int pedalH = std::clamp(availH, 155, 230);
+    const int pedalH = std::clamp(availH, 145, 290);
     const int plusW = 24;
     const int gap = 10;
 
@@ -759,7 +778,7 @@ class VttrigStudioView : public juce::Component,
     int totalW = plusW;
     for (const auto& pw : pedalWidgets_) {
       const int bodyH = pedalH - 16;
-      const int pwW = std::clamp(static_cast<int>(bodyH * pw->aspectRatio()), 110, 215);
+      const int pwW = std::clamp(static_cast<int>(bodyH * pw->aspectRatio()), 105, 340);
       totalW += gap + pwW + gap + plusW;
     }
     const int startX = std::max(12, (boardViewport_.getWidth() - totalW) / 2);
@@ -772,7 +791,7 @@ class VttrigStudioView : public juce::Component,
     }
     for (size_t i = 0; i < pedalWidgets_.size(); ++i) {
       const int bodyH = pedalH - 16;
-      const int pwW = std::clamp(static_cast<int>(bodyH * pedalWidgets_[i]->aspectRatio()), 110, 215);
+      const int pwW = std::clamp(static_cast<int>(bodyH * pedalWidgets_[i]->aspectRatio()), 105, 340);
       pedalWidgets_[i]->setBounds(x, yTop, pwW, pedalH);
       x += pwW + gap;
       if (i + 1 < plusBtns_.size()) {
@@ -795,12 +814,20 @@ class VttrigStudioView : public juce::Component,
     r.removeFromRight(188);  // space for + PEDAL and GAIN DIAG buttons
 
     const float cy = r.toFloat().getCentreY();
+    std::vector<const ChainItem*> blocks;
+    for (const auto& item : services_.chain.state().lane(ChainSide::left))
+      if (!item.isInsert) blocks.push_back(&item);
+    const int count = static_cast<int>(blocks.size());
+    const int capacity = std::max(1, (r.getWidth() - 104) / 81);
+    railStart_ = std::clamp(railStart_, 0, std::max(0, count - capacity));
+    const int end = std::min(count, railStart_ + capacity);
+    const float slot = std::min(118.0f, (r.getWidth() - 104.0f) / std::max(1, end - railStart_) - 17.0f);
+    prevRail_ = nextRail_ = {};
     float x = static_cast<float>(r.getX());
 
     auto drawNode = [&](const juce::String& label, bool isAmpOrCab, bool selected, bool enabled,
                         const std::string& bid) {
-      const float w = std::clamp(static_cast<float>(label.length()) * 6.8f + 18.0f, 44.0f, 118.0f);
-      if (x + w > r.getRight() - 40.0f) return;
+      const float w = bid.empty() ? 44.0f : slot;
       auto pill = juce::Rectangle<float>(x, cy - 12.0f, w, 24.0f);
       g.setColour(selected ? juce::Colour(vttrig_ui::palette::kSurfaceElev)
                            : (isAmpOrCab ? juce::Colour(0xff221a14) : juce::Colour(vttrig_ui::palette::kBg)));
@@ -832,13 +859,23 @@ class VttrigStudioView : public juce::Component,
       x += 13.0f;
     };
 
-    drawNode("DI", false, false, true, {});
-    for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
-      if (item.isInsert) continue;
-      juce::String shortName = item.tone.title;
-      if (item.tone.isPedal()) shortName = assets_->specForPedal(item.tone.pedalTypeId).shortModel;
-      drawNode(shortName.toUpperCase(), !item.tone.isPedal(),
-               item.blockId == selectedBlockId_, item.params.enabled, item.blockId);
+    if (railStart_ > 0)
+      prevRail_ = juce::Rectangle<float>(x, cy - 12, 44, 24);
+    drawNode(railStart_ ? juce::String("< ") + juce::String(railStart_) : juce::String("DI"),
+             false, false, true, {});
+    for (int i = railStart_; i < end; ++i) {
+      const auto& item = *blocks[static_cast<size_t>(i)];
+      juce::String label = item.tone.isPedal() ? juce::String(assets_->specForPedal(item.tone.pedalTypeId).shortModel)
+                                      : item.tone.title;
+      drawNode(label.toUpperCase(), !item.tone.isPedal(), item.blockId == selectedBlockId_,
+               item.params.enabled, item.blockId);
+    }
+    if (end < count) {
+      nextRail_ = juce::Rectangle<float>(x, cy - 12, 42, 24);
+      g.setColour(juce::Colour(vttrig_ui::palette::kSelection));
+      g.drawRoundedRectangle(nextRail_, 4.0f, 1.0f);
+      g.drawText(juce::String(count - end) + " >", nextRail_.toNearestInt(), juce::Justification::centred);
+      return;
     }
 
     // Final OUT marker
@@ -880,7 +917,7 @@ class VttrigStudioView : public juce::Component,
     inspectBtn_.setVisible(has);
     hybridModeBtn_.setVisible(has);
     if (has) {
-      hybridModeBtn_.setButtonText(sel->tone.isPedal() ? "CIRCUITO -> NAM" : "NAM -> PEDAL");
+      hybridModeBtn_.setButtonText(sel->tone.isPedal() ? "ABRIR NAM" : "+ PEDAL");
     }
     dupBtn_.setVisible(has && sel->tone.isPedal());
     removeBtn_.setVisible(has);
@@ -893,14 +930,18 @@ class VttrigStudioView : public juce::Component,
   }
 
   static bool isCabinetItem(const ChainItem& item) {
-    return item.tone.gear.equalsIgnoreCase("ir") || item.tone.gear.equalsIgnoreCase("cab") ||
+    return item.tone.format.equalsIgnoreCase("ir") || item.tone.gear.equalsIgnoreCase("ir") || item.tone.gear.equalsIgnoreCase("cab") ||
            vttrig_art::classifyChainItem(item).visualStyle.chassisType == vttrig::gear::ChassisType::Cabinet;
+  }
+
+  static bool isAmpItem(const ChainItem& item) {
+    return item.tone.isNam() && !item.tone.gear.containsIgnoreCase("pedal") && !isCabinetItem(item);
   }
 
   const ChainItem* findFirstAmpBlock() const {
     for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
       if (item.isInsert || item.tone.isPedal()) continue;
-      if (!isCabinetItem(item)) return &item;
+      if (isAmpItem(item)) return &item;
     }
     return nullptr;
   }
@@ -938,38 +979,9 @@ class VttrigStudioView : public juce::Component,
   }
 
   void applyFactoryStarterRig(int rigId) {
-    struct PedalSpec {
-      const char* id;
-      std::vector<std::pair<const char*, float>> params;
-    };
-    std::vector<PedalSpec> prePedals, postPedals;
-    if (rigId == 1) {
-      prePedals = {{"VTTCOMP", {{"sustain", 45.0f}}},
-                   {"VTTDRIVE", {{"drive", 42.0f}, {"tone", 58.0f}, {"level", 0.0f}}}};
-      postPedals = {{"VTTSPRING", {{"dwell", 55.0f}, {"decay", 62.0f}, {"mix", 32.0f}}}};
-    } else if (rigId == 2) {
-      prePedals = {{"VTTGATE", {{"threshold", -52.0f}}},
-                   {"VTTKLON", {{"gain", 48.0f}, {"treble", 55.0f}, {"level", 0.0f}}}};
-      postPedals = {{"VTTDELAY", {{"time", 340.0f}, {"feedback", 28.0f}, {"mix", 22.0f}}},
-                    {"VTTPLATE", {{"decay", 1.9f}, {"mix", 24.0f}}}};
-    } else if (rigId == 3) {
-      prePedals = {{"VTTGATE", {{"threshold", -50.0f}}},
-                   {"VTTTREBLE", {{"boost", 14.0f}, {"range", 72.0f}, {"level", 0.0f}}}};
-      postPedals = {{"VTTCHORUS", {{"mix", 28.0f}}},
-                    {"VTTDELAY", {{"time", 420.0f}, {"feedback", 34.0f}, {"mix", 28.0f}}},
-                    {"VTTPLATE", {{"decay", 2.4f}, {"mix", 30.0f}}}};
-    } else if (rigId == 4) {
-      prePedals = {{"VTTCOMP", {{"sustain", 60.0f}}},
-                   {"VTTAUTOWAH", {{"sensitivity", 72.0f}, {"resonance", 62.0f}, {"range", 74.0f}}},
-                   {"VTTEQ", {}}};
-      postPedals = {{"VTTSPRING", {{"dwell", 45.0f}, {"mix", 22.0f}}}};
-    } else {
-      prePedals = {{"VTTCOMP", {{"sustain", 55.0f}}},
-                   {"VTTUNIVIBE", {{"speed", 1.4f}, {"intensity", 72.0f}}}};
-      postPedals = {{"VTTCHORUS", {{"mix", 42.0f}}},
-                    {"VTTDELAY", {{"time", 480.0f}, {"feedback", 45.0f}, {"mix", 35.0f}}},
-                    {"VTTPLATE", {{"decay", 4.2f}, {"mix", 45.0f}}}};
-    }
+    using vttrig::dsp::PedalSpec;
+    const auto [prePedals, postPedals] = vttrig::dsp::starterRig(rigId);
+    if (prePedals.empty() && postPedals.empty()) return;
 
     std::vector<std::string> nonPedals, oldPedals;
     for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
@@ -1009,7 +1021,10 @@ class VttrigStudioView : public juce::Component,
   Services& services_;
   juce::SharedResourcePointer<vttrig_ui::VttrigAssetBank> assets_;
   vttrig_ui::VttrigKnobLookAndFeel knobLnf_;
-  std::string selectedBlockId_;
+  std::string selectedBlockId_, insertAnchor_;
+  bool insertBefore_ = false;
+  int railStart_ = 0;
+  juce::Rectangle<float> prevRail_, nextRail_;
   bool gainDiagEnabled_ = false;
 
   juce::Rectangle<int> sceneBounds_, boardBounds_, railBounds_;

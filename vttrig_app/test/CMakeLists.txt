@@ -161,10 +161,15 @@ include(GoogleTest)
 gtest_discover_tests(DspTests DISCOVERY_TIMEOUT 60)
 
 # Full-rig real-engine performance benchmark (TONE3000Processor + NAM A2 + IR + vttrig_dsp)
+set(VTTRIG_BENCH_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../../benchmarks/vttrig_full_rig_bench.cpp" CACHE FILEPATH "Optional external full rig benchmark")
+if(NOT EXISTS "${VTTRIG_BENCH_SOURCE}")
+    message(STATUS "External full rig benchmark unavailable; building the in-tree test suites")
+    return()
+endif()
 juce_add_console_app(VttrigFullRigBench PRODUCT_NAME "VttrigFullRigBench")
 
 target_sources(VttrigFullRigBench PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../benchmarks/vttrig_full_rig_bench.cpp
+    "${VTTRIG_BENCH_SOURCE}"
     ../plugin/src/AppData.cpp
     ../plugin/src/AutoOffset.cpp
     ../plugin/src/BlockEq.cpp

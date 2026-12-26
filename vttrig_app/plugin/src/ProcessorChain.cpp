@@ -406,7 +406,8 @@ std::string TONE3000Processor::landToneBlock(std::unique_ptr<ChainBlock> block,
   alignLaneLengths();
 
   bumpChainRevision();
-  queueActiveModelLoad(*findBlockById(newId));
+  auto* placed = findBlockById(newId);
+  if (placed && placed->type != ChainBlockType::PEDAL) queueActiveModelLoad(*placed);
   return newId;
 }
 
@@ -439,6 +440,10 @@ std::string TONE3000Processor::duplicateChainBlock(const std::string& sourceBloc
   const std::string newId = juce::Uuid().toString().toStdString();
   auto clone = std::make_unique<ChainBlock>(newId, source->type);
   applyBlockSettings(*clone, serializeBlockSettings(*source));
+  // applyBlockSettings already prepared the independent DSP instance.
+  // A pedal has no model to fetch or reload.
+  if (source->type == ChainBlockType::PEDAL)
+    return landToneBlock(std::move(clone), side, index);
   setToneOnBlock(*clone, source->toneId, source->toneJson, source->toneVar);
   clone->activeModelId = source->activeModelId;
   clone->modelCache = source->modelCache;

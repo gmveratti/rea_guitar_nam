@@ -91,3 +91,22 @@ TEST(VttrigPedalChainTest, FullPedalChainProcessesAudioAndPersistsState) {
     ASSERT_TRUE(bufferAllFinite(buf));
   }
 }
+
+TEST(VttrigPedalChainTest, DuplicateHasIndependentSettingsWithoutModelLoad) {
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000.0, 128);
+  proc.prepareToPlay(48000.0, 128);
+  const auto source = proc.addPedalBlock("VTTDISTORTION");
+  ASSERT_FALSE(source.empty());
+  ASSERT_TRUE(proc.setPedalParameter(source, "filter", 74.0f));
+  const auto copy = proc.duplicateChainBlock(source, "left", 1);
+  ASSERT_FALSE(copy.empty());
+  ASSERT_NE(source, copy);
+  EXPECT_FLOAT_EQ(proc.getPedalParameter(copy, "filter"), 74.0f);
+  ASSERT_TRUE(proc.setPedalParameter(copy, "filter", 23.0f));
+  EXPECT_FLOAT_EQ(proc.getPedalParameter(source, "filter"), 74.0f);
+  juce::MidiBuffer midi;
+  auto buf = makeSineBuffer(2, 128, 48000.0, 440.0);
+  proc.processBlock(buf, midi);
+  EXPECT_TRUE(bufferAllFinite(buf));
+}
