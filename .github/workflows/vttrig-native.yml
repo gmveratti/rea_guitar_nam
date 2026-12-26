@@ -42,7 +42,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/vttrig_app/cmake/linux-toolchain.cmake" \
             -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DBUILD_CLAP=OFF -DT3K_BUILD_UI_TESTBED=OFF
-          cmake --build build-app --target TONE3000_Standalone TONE3000_VST3 DspTests EqPinchTests vttrig_dsp_tests vttrig_gear_catalog_tests --parallel 2
+          set -o pipefail
+          cmake --build build-app --target TONE3000_Standalone TONE3000_VST3 DspTests EqPinchTests vttrig_dsp_tests vttrig_gear_catalog_tests --parallel 2 2>&1 | tee "$RUNNER_TEMP/native.log" | grep -Ev "warning:|note:|^ +[0-9]* *\|"
           xvfb-run -a ctest --test-dir build-app --output-on-failure
 
       - name: Render studio, libraries and display sizes under Xvfb
@@ -105,7 +106,9 @@ jobs:
           cmake -S vttrig_app -B build-app -G "Visual Studio 17 2022" -A x64 `
             -DASIO_SDK_PATH="$asio" `
             -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DBUILD_CLAP=OFF -DT3K_BUILD_UI_TESTBED=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-app --config Release --target TONE3000_Standalone TONE3000_VST3 DspTests EqPinchTests vttrig_dsp_tests vttrig_gear_catalog_tests --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build-app -C Release --output-on-failure
 
       - name: Package & Upload Windows Release Artifact (ASIO + WASAPI)

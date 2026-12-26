@@ -7,6 +7,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <VttrigStudioAssets.h>
 
+#include <array>
 #include <string>
 
 namespace t3k::ui::vttrig_ui {
@@ -47,6 +48,27 @@ class VttrigAssetBank {
     pedalDelay_ = decode(VttrigAssetsData::pedal_delay_petrol_png, VttrigAssetsData::pedal_delay_petrol_pngSize);
     pedalKlon_ = decode(VttrigAssetsData::pedal_klon_brass_png, VttrigAssetsData::pedal_klon_brass_pngSize);
     pedalFuzz_ = decode(VttrigAssetsData::pedal_fuzz_crimson_png, VttrigAssetsData::pedal_fuzz_crimson_pngSize);
+    const auto a = decode(VttrigAssetsData::shells_a_png, VttrigAssetsData::shells_a_pngSize);
+    shells_[0] = a.getClippedImage(juce::Rectangle<int>(26, 6, 362, 546));  // VTTCOMP
+    shells_[1] = a.getClippedImage(juce::Rectangle<int>(391, 6, 362, 546));  // VTTEQ
+    shells_[2] = a.getClippedImage(juce::Rectangle<int>(752, 6, 362, 546));  // VTTBOOST
+    shells_[3] = a.getClippedImage(juce::Rectangle<int>(26, 580, 362, 546));  // VTTWAH
+    shells_[4] = a.getClippedImage(juce::Rectangle<int>(391, 580, 362, 546));  // VTTFLANGER
+    shells_[5] = a.getClippedImage(juce::Rectangle<int>(752, 580, 362, 546));  // VTTTREBLE
+    const auto b = decode(VttrigAssetsData::shells_b_png, VttrigAssetsData::shells_b_pngSize);
+    shells_[6] = b.getClippedImage(juce::Rectangle<int>(17, 9, 361, 540));  // VTTSUSTAIN
+    shells_[7] = b.getClippedImage(juce::Rectangle<int>(390, 9, 361, 540));  // VTTPLATE
+    shells_[8] = b.getClippedImage(juce::Rectangle<int>(763, 9, 361, 540));  // VTTAUTOWAH
+    shells_[9] = landscape(b.getClippedImage(juce::Rectangle<int>(17, 585, 361, 540)));  // VTTBITCRUSH
+    shells_[10] = landscape(b.getClippedImage(juce::Rectangle<int>(390, 585, 361, 540)));  // VTTUNIVIBE
+    shells_[11] = b.getClippedImage(juce::Rectangle<int>(763, 585, 361, 540));  // VTTTREMOLO
+    const auto c = decode(VttrigAssetsData::shells_c_png, VttrigAssetsData::shells_c_pngSize);
+    shells_[12] = c.getClippedImage(juce::Rectangle<int>(5, 24, 564, 340));  // VTTCHORUS
+    shells_[13] = c.getClippedImage(juce::Rectangle<int>(571, 24, 564, 340));  // VTTROTARY
+    shells_[14] = c.getClippedImage(juce::Rectangle<int>(5, 399, 564, 340));  // VTTPHASER
+    shells_[15] = c.getClippedImage(juce::Rectangle<int>(571, 399, 564, 340));  // VTTOCTAVER
+    shells_[16] = c.getClippedImage(juce::Rectangle<int>(5, 776, 564, 340));  // VTTSPRING
+    shells_[17] = c.getClippedImage(juce::Rectangle<int>(571, 776, 564, 340));  // VTTREVERB
   }
 
   const juce::Image& logo() const noexcept { return logo_; }
@@ -67,32 +89,42 @@ class VttrigAssetBank {
     if (id == "VTTDELAY")      return {&pedalDelay_,  true,  1.26f, ivory, copper, "PETROL DELAY", "STEREO / TAPE"};
     if (id == "VTTKLON")       return {&pedalKlon_,   true,  1.28f, darkInk, juce::Colour(0xff5c351c), "GOLDEN OD", "GERMANIUM BLEND"};
     if (id == "VTTFUZZ")       return {&pedalFuzz_,   false, 0.80f, ivory, copper, "PI FUZZ", "4-STAGE BJT"};
-    if (id == "VTTCOMP")       return {&pedalGate_,   false, 0.65f, darkInk, juce::Colour(0xff784523), "STUDIO COMP", "OPTICAL / FET"};
-    if (id == "VTTSUSTAIN")    return {&pedalGate_,   false, 0.65f, darkInk, juce::Colour(0xff784523), "SUSTAINER", "PRESSURE 5"};
-    if (id == "VTTBOOST")      return {&pedalDrive_,  false, 0.75f, ivory, copper, "CLEAN BOOST", "TRANSPARENT"};
-    if (id == "VTTTREBLE")     return {&pedalRodent_, false, 0.78f, ivory, copper, "RANGE BOOST", "OC44 GERMANIUM"};
-    if (id == "VTTBITCRUSH")   return {&pedalDelay_,  true,  1.26f, ivory, teal,   "LOFI BITE", "BIT / RATE"};
-    if (id == "VTTEQ")         return {&pedalGate_,   false, 0.65f, darkInk, juce::Colour(0xff1e293b), "5-BAND EQ", "GRAPHIC TONE"};
-    if (id == "VTTWAH")        return {&pedalRodent_, false, 0.78f, ivory, copper, "VTT WAH", "RESONANT SWEEP"};
-    if (id == "VTTAUTOWAH")    return {&pedalFuzz_,   false, 0.80f, ivory, copper, "AUTO-WAH", "ENVELOPE SVF"};
-    if (id == "VTTOCTAVER")    return {&pedalKlon_,   true,  1.28f, darkInk, juce::Colour(0xff5c351c), "OCTAVER", "ANALOG SUB/UP"};
-    if (id == "VTTCHORUS")     return {&pedalDelay_,  true,  1.26f, ivory, teal,   "STEREO CHORUS", "ANALOG BBD"};
-    if (id == "VTTFLANGER")    return {&pedalFuzz_,   false, 0.80f, ivory, teal,   "JET FLANGER", "MOD DELAY"};
-    if (id == "VTTPHASER")     return {&pedalKlon_,   true,  1.28f, darkInk, juce::Colour(0xff7c2d12), "PHASE 90", "4-STAGE ALLPASS"};
-    if (id == "VTTUNIVIBE")    return {&pedalDelay_,  true,  1.26f, ivory, copper, "OPTICAL VIBE", "ASYM CHORUS/VIB"};
-    if (id == "VTTROTARY")     return {&pedalKlon_,   true,  1.28f, darkInk, juce::Colour(0xff5c351c), "ROTARY 122", "HORN + DRUM"};
-    if (id == "VTTTREMOLO")    return {&pedalDrive_,  false, 0.75f, ivory, copper, "BIAS TREM", "AMP TREMOLO"};
-    if (id == "VTTREVERB")     return {&pedalDelay_,  true,  1.26f, ivory, teal,   "CLOUD REVERB", "AMBIENT SPACE"};
-    if (id == "VTTSPRING")     return {&pedalDelay_,  true,  1.26f, ivory, copper, "SPRING TANK", "DISPERSIVE DRIP"};
-    if (id == "VTTPLATE")      return {&pedalGate_,   false, 0.65f, darkInk, juce::Colour(0xff334155), "STUDIO PLATE", "HADAMARD FDN"};
+    if (id == "VTTCOMP")       return {&shells_[0], false, 0.69f, darkInk, juce::Colour(0xff392820), "STUDIO COMP", "OPTICAL / FET"};
+    if (id == "VTTSUSTAIN")    return {&shells_[6], false, 0.69f, darkInk, juce::Colour(0xff392820), "SUSTAINER", "PRESSURE 5"};
+    if (id == "VTTBOOST")      return {&shells_[2], false, 0.69f, ivory, juce::Colour(0xffffd1a1), "CLEAN BOOST", "TRANSPARENT"};
+    if (id == "VTTTREBLE")     return {&shells_[5], false, 0.69f, ivory, juce::Colour(0xffffd1a1), "RANGE BOOST", "OC44 GERMANIUM"};
+    if (id == "VTTBITCRUSH")   return {&shells_[9], true, 1.39f, ivory, teal, "LOFI BITE", "BIT / RATE"};
+    if (id == "VTTEQ")         return {&shells_[1], false, 0.69f, darkInk, juce::Colour(0xff392820), "5-BAND EQ", "GRAPHIC TONE"};
+    if (id == "VTTWAH")        return {&shells_[3], false, 0.69f, ivory, juce::Colour(0xffffd1a1), "VTT WAH", "RESONANT SWEEP"};
+    if (id == "VTTAUTOWAH")    return {&shells_[8], false, 0.69f, ivory, teal, "AUTO-WAH", "ENVELOPE SVF"};
+    if (id == "VTTOCTAVER")    return {&shells_[15], true, 1.39f, ivory, juce::Colour(0xffffd1a1), "OCTAVER", "ANALOG SUB/UP"};
+    if (id == "VTTCHORUS")     return {&shells_[12], true, 1.39f, ivory, teal, "STEREO CHORUS", "ANALOG BBD"};
+    if (id == "VTTFLANGER")    return {&shells_[4], false, 0.69f, ivory, teal, "JET FLANGER", "MOD DELAY"};
+    if (id == "VTTPHASER")     return {&shells_[14], true, 1.39f, darkInk, juce::Colour(0xff392820), "PHASE 90", "4-STAGE ALLPASS"};
+    if (id == "VTTUNIVIBE")    return {&shells_[10], true, 1.39f, ivory, juce::Colour(0xffffd1a1), "OPTICAL VIBE", "ASYM CHORUS/VIB"};
+    if (id == "VTTROTARY")     return {&shells_[13], true, 1.39f, darkInk, juce::Colour(0xff392820), "ROTARY 122", "HORN + DRUM"};
+    if (id == "VTTTREMOLO")    return {&shells_[11], false, 0.69f, ivory, juce::Colour(0xffffd1a1), "BIAS TREM", "AMP TREMOLO"};
+    if (id == "VTTREVERB")     return {&shells_[17], true, 1.39f, ivory, teal, "CLOUD REVERB", "AMBIENT SPACE"};
+    if (id == "VTTSPRING")     return {&shells_[16], true, 1.39f, darkInk, juce::Colour(0xff392820), "SPRING TANK", "DISPERSIVE DRIP"};
+    if (id == "VTTPLATE")      return {&shells_[7], false, 0.69f, darkInk, juce::Colour(0xff392820), "STUDIO PLATE", "HADAMARD FDN"};
     return {&pedalRodent_, false, 0.78f, ivory, copper, "VTTRIG FX", "MODULAR DSP"};
   }
 
  private:
+  static juce::Image landscape(const juce::Image& source) {
+    if (!source.isValid()) return {};
+    juce::Image dest(juce::Image::ARGB, source.getHeight(), source.getWidth(), true);
+    juce::Graphics graphics(dest);
+    graphics.drawImageTransformed(source, juce::AffineTransform(0.0f, -1.0f,
+        static_cast<float>(dest.getWidth()), 1.0f, 0.0f, 0.0f));
+    return dest;
+  }
+
   static juce::Image decode(const void* data, int size) {
     return juce::ImageCache::getFromMemory(data, size);
   }
 
+  std::array<juce::Image, 18> shells_;
   juce::Image logo_;
   juce::Image studioBackdrop_;
   juce::Image ampHeadGraphite_;

@@ -56,7 +56,7 @@
       "id": "pedal_rodent_matte",
       "file": "pedal_rodent_matte.png",
       "category": "stompbox",
-      "pedalIds": ["VTTDISTORTION", "VTTWAH", "VTTTREBLE"],
+      "pedalIds": ["VTTDISTORTION"],
       "aspectRatio": 0.779,
       "knobRowY": 0.24,
       "ledPos": [0.50, 0.46],
@@ -69,7 +69,7 @@
       "id": "pedal_drive_pine",
       "file": "pedal_drive_pine.png",
       "category": "stompbox",
-      "pedalIds": ["VTTDRIVE", "VTTTREMOLO", "VTTBOOST"],
+      "pedalIds": ["VTTDRIVE"],
       "aspectRatio": 0.749,
       "knobRowY": 0.24,
       "ledPos": [0.50, 0.46],
@@ -82,7 +82,7 @@
       "id": "pedal_gate_aluminium",
       "file": "pedal_gate_aluminium.png",
       "category": "stompbox",
-      "pedalIds": ["VTTGATE", "VTTCOMP", "VTTSUSTAIN", "VTTEQ", "VTTPLATE"],
+      "pedalIds": ["VTTGATE"],
       "aspectRatio": 0.622,
       "knobRowY": 0.24,
       "ledPos": [0.50, 0.46],
@@ -95,7 +95,7 @@
       "id": "pedal_delay_petrol",
       "file": "pedal_delay_petrol.png",
       "category": "stompbox_wide",
-      "pedalIds": ["VTTDELAY", "VTTCHORUS", "VTTSPRING", "VTTREVERB", "VTTBITCRUSH", "VTTUNIVIBE"],
+      "pedalIds": ["VTTDELAY"],
       "aspectRatio": 1.320,
       "knobRowY": 0.27,
       "ledPos": [0.50, 0.50],
@@ -108,7 +108,7 @@
       "id": "pedal_klon_brass",
       "file": "pedal_klon_brass.png",
       "category": "stompbox_wide",
-      "pedalIds": ["VTTKLON", "VTTROTARY", "VTTOCTAVER", "VTTPHASER"],
+      "pedalIds": ["VTTKLON"],
       "aspectRatio": 1.347,
       "knobRowY": 0.27,
       "ledPos": [0.50, 0.50],
@@ -121,7 +121,7 @@
       "id": "pedal_fuzz_crimson",
       "file": "pedal_fuzz_crimson.png",
       "category": "stompbox",
-      "pedalIds": ["VTTFUZZ", "VTTFLANGER", "VTTAUTOWAH"],
+      "pedalIds": ["VTTFUZZ"],
       "aspectRatio": 0.803,
       "knobRowY": 0.24,
       "ledPos": [0.50, 0.46],
@@ -129,6 +129,183 @@
       "footswitchPos": [0.50, 0.80],
       "origin": "Original VTTRIG oxblood crimson steel chassis render",
       "license": "Original VTTRIG asset"
+    },
+    {
+      "id": "shells_a",
+      "file": "shells_a.png",
+      "category": "stompbox",
+      "masterSize": [
+        1140,
+        1140
+      ],
+      "origin": "Original VTTRIG AI-generated metal enclosures",
+      "license": "Original VTTRIG asset",
+      "pedalIds": [
+        "VTTCOMP",
+        "VTTEQ",
+        "VTTBOOST",
+        "VTTWAH",
+        "VTTFLANGER",
+        "VTTTREBLE"
+      ],
+      "regionsXYWH": {
+        "VTTCOMP": [
+          26,
+          6,
+          362,
+          546
+        ],
+        "VTTEQ": [
+          391,
+          6,
+          362,
+          546
+        ],
+        "VTTBOOST": [
+          752,
+          6,
+          362,
+          546
+        ],
+        "VTTWAH": [
+          26,
+          580,
+          362,
+          546
+        ],
+        "VTTFLANGER": [
+          391,
+          580,
+          362,
+          546
+        ],
+        "VTTTREBLE": [
+          752,
+          580,
+          362,
+          546
+        ]
+      },
+      "rotateClockwise": []
+    },
+    {
+      "id": "shells_b",
+      "file": "shells_b.png",
+      "category": "stompbox",
+      "masterSize": [
+        1140,
+        1140
+      ],
+      "origin": "Original VTTRIG AI-generated metal enclosures",
+      "license": "Original VTTRIG asset",
+      "pedalIds": [
+        "VTTSUSTAIN",
+        "VTTPLATE",
+        "VTTAUTOWAH",
+        "VTTBITCRUSH",
+        "VTTUNIVIBE",
+        "VTTTREMOLO"
+      ],
+      "regionsXYWH": {
+        "VTTSUSTAIN": [
+          17,
+          9,
+          361,
+          540
+        ],
+        "VTTPLATE": [
+          390,
+          9,
+          361,
+          540
+        ],
+        "VTTAUTOWAH": [
+          763,
+          9,
+          361,
+          540
+        ],
+        "VTTBITCRUSH": [
+          17,
+          585,
+          361,
+          540
+        ],
+        "VTTUNIVIBE": [
+          390,
+          585,
+          361,
+          540
+        ],
+        "VTTTREMOLO": [
+          763,
+          585,
+          361,
+          540
+        ]
+      },
+      "rotateClockwise": [
+        "VTTBITCRUSH",
+        "VTTUNIVIBE"
+      ]
+    },
+    {
+      "id": "shells_c",
+      "file": "shells_c.png",
+      "category": "stompbox",
+      "masterSize": [
+        1140,
+        1140
+      ],
+      "origin": "Original VTTRIG AI-generated metal enclosures",
+      "license": "Original VTTRIG asset",
+      "pedalIds": [
+        "VTTCHORUS",
+        "VTTROTARY",
+        "VTTPHASER",
+        "VTTOCTAVER",
+        "VTTSPRING",
+        "VTTREVERB"
+      ],
+      "regionsXYWH": {
+        "VTTCHORUS": [
+          5,
+          24,
+          564,
+          340
+        ],
+        "VTTROTARY": [
+          571,
+          24,
+          564,
+          340
+        ],
+        "VTTPHASER": [
+          5,
+          399,
+          564,
+          340
+        ],
+        "VTTOCTAVER": [
+          571,
+          399,
+          564,
+          340
+        ],
+        "VTTSPRING": [
+          5,
+          776,
+          564,
+          340
+        ],
+        "VTTREVERB": [
+          571,
+          776,
+          564,
+          340
+        ]
+      },
+      "rotateClockwise": []
     }
   ]
 }

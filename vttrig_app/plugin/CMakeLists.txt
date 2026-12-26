@@ -572,6 +572,9 @@ juce_add_binary_data(VttrigStudioAssets
         ../resources/vttrig-assets/pedal_delay_petrol.png
         ../resources/vttrig-assets/pedal_klon_brass.png
         ../resources/vttrig-assets/pedal_fuzz_crimson.png
+        ../resources/vttrig-assets/shells_a.png
+        ../resources/vttrig-assets/shells_b.png
+        ../resources/vttrig-assets/shells_c.png
 )
 set_target_properties(VttrigStudioAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
