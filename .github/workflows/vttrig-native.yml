@@ -1,0 +1,76 @@
+name: VTTRIG Native Build & Tests (Windows & Linux)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  vttrig-dsp-and-app-linux:
+    name: Linux (GCC/Clang, JACK/PipeWire/ALSA, CTest)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux audio & GUI dev dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build pkg-config \
+            libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev \
+            libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            libgl1-mesa-dev xvfb
+
+      - name: Build & Test vttrig_dsp (15 stereo RT-safe pedals + benchmark)
+        run: |
+          cmake -S vttrig_dsp -B build-dsp -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-dsp --parallel
+          ctest --test-dir build-dsp --output-on-failure
+          ./build-dsp/vttrig_dsp_bench
+
+      - name: Configure & Build VTTRIG Native App + DspTests (Linux)
+        env:
+          T3K_PUBLISHABLE_KEY: t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG
+          T3K_UPDATE_NOTICE: "false"
+        run: |
+          cmake -S vttrig_app -B build-app -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=vttrig_app/cmake/linux-toolchain.cmake \
+            -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
+          cmake --build build-app --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
+          xvfb-run -a ctest --test-dir build-app --output-on-failure
+
+  vttrig-dsp-and-app-windows:
+    name: Windows (MSVC x64, ASIO + WASAPI, CTest)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Provision verified Steinberg ASIO SDK 2.3.4
+        shell: pwsh
+        run: |
+          python scripts/setup_asio.py --output "$env:RUNNER_TEMP\vttrig-asio"
+
+      - name: Build & Test vttrig_dsp (15 stereo RT-safe pedals + benchmark)
+        shell: pwsh
+        run: |
+          cmake -S vttrig_dsp -B build-dsp -G "Visual Studio 17 2022" -A x64
+          cmake --build build-dsp --config Release --parallel
+          ctest --test-dir build-dsp -C Release --output-on-failure
+          .\build-dsp\Release\vttrig_dsp_bench.exe
+
+      - name: Configure & Build VTTRIG Native App + DspTests (Windows ASIO + WASAPI)
+        shell: pwsh
+        env:
+          T3K_PUBLISHABLE_KEY: t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG
+          T3K_UPDATE_NOTICE: "false"
+        run: |
+          $asio = "$env:RUNNER_TEMP\vttrig-asio\ASIOSDK"
+          cmake -S vttrig_app -B build-app -G "Visual Studio 17 2022" -A x64 `
+            -DASIO_SDK_PATH="$asio" `
+            -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DT3K_BUILD_UI_TESTBED=OFF
+          cmake --build build-app --config Release --target TONE3000_Standalone DspTests EqPinchTests --parallel 2
+          ctest --test-dir build-app -C Release --output-on-failure
