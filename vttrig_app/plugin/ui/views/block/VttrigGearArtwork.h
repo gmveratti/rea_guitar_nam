@@ -68,8 +68,11 @@ inline vttrig::gear::GearClassification classifyChainItem(const ChainItem& item)
 
     const juce::String pid = item.tone.pedalTypeId.toUpperCase();
     if (pid == "VTTDRIVE")            { c.visualStyle.tolexHex = "#15803D"; c.visualStyle.accentHex = "#4ADE80"; c.visualStyle.badgeText = "OVERDRIVE"; }
+    else if (pid == "VTTKLON")        { c.visualStyle.tolexHex = "#CA8A04"; c.visualStyle.accentHex = "#FEF08A"; c.visualStyle.badgeText = "GOLDEN OD"; }
+    else if (pid == "VTTTREBLE")      { c.visualStyle.tolexHex = "#44403C"; c.visualStyle.accentHex = "#F59E0B"; c.visualStyle.badgeText = "TREBLE BOOST"; }
     else if (pid == "VTTDISTORTION")  { c.visualStyle.tolexHex = "#1E222A"; c.visualStyle.accentHex = "#F87171"; c.visualStyle.badgeText = "DISTORTION"; }
     else if (pid == "VTTFUZZ")        { c.visualStyle.tolexHex = "#881337"; c.visualStyle.accentHex = "#FDA4AF"; c.visualStyle.badgeText = "PI FUZZ"; }
+    else if (pid == "VTTBITCRUSH")    { c.visualStyle.tolexHex = "#0F766E"; c.visualStyle.accentHex = "#5EEAD4"; c.visualStyle.badgeText = "LOFI BITE"; }
     else if (pid == "VTTBOOST")       { c.visualStyle.tolexHex = "#B45309"; c.visualStyle.accentHex = "#FDE68A"; c.visualStyle.badgeText = "BOOST"; }
     else if (pid == "VTTGATE")        { c.visualStyle.tolexHex = "#334155"; c.visualStyle.accentHex = "#38BDF8"; c.visualStyle.badgeText = "GATE"; }
     else if (pid == "VTTCOMP")        { c.visualStyle.tolexHex = "#A16207"; c.visualStyle.accentHex = "#FEF08A"; c.visualStyle.badgeText = "COMP"; }

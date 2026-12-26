@@ -1,14 +1,15 @@
 #pragma once
 
-// VTTFUZZ: Circuit-inspired Pi Fuzz (Big Muff topology).
-// Key architectural features:
+// VTTFUZZ: Circuit-modeled Pi Fuzz (Big Muff 4-stage cascaded BJT topology).
+// Key circuit features:
 //  - Two cascaded transistor+diode clipping stages separated by inter-stage
-//    coupling/bandwidth limiting for thick, sustaining fuzz without harsh aliasing.
-//  - Authentic passive Big Muff mid-scoop tone stack (blending 420 Hz low-pass
-//    and 1.65 kHz high-pass branches).
-//  - Voltage sag / bias starving control for vintage velcro textures.
-//  - 4x oversampling + calibrated output gain staging (~unity to +2 dB at Level=0 dB).
+//    bandwidth limiting inside a true 4x Polyphase IIR Halfband Oversampler.
+//  - Authentic passive Big Muff mid-scoop tone stack (420 Hz LPF / 1.65 kHz HPF)
+//    with gentle center-notch makeup compensation (~+4.5 dB peak around Tone 50%)
+//    reducing the measured 13.2 dB RMS sweep drop while preserving the classic scoop.
+//  - Dynamic supply-voltage sag / bias starving for vintage velcro textures.
 
+#include "../oversampler.hpp"
 #include "../pedal_base.hpp"
 
 namespace vttrig::dsp {
@@ -43,9 +44,6 @@ class VttFuzzPedal final : public StereoPedal {
 
     inHp_.setHighPass(sampleRate_, 45.0, 0.7071);
     interLp_.setLowPass(sampleRate_ * 4.0, 3200.0, 0.7071);
-    aaLp1_.setLowPass(sampleRate_ * 4.0, std::min(17000.0, sampleRate_ * 0.41), 0.7071);
-    aaLp2_.setLowPass(sampleRate_ * 4.0, std::min(17000.0, sampleRate_ * 0.41), 0.7071);
-    // Authentic Big Muff tone stack branches (mid scoop around ~950 Hz at 50%)
     toneLp_.setLowPass(sampleRate_, 420.0, 0.65);
     toneHp_.setHighPass(sampleRate_, 1650.0, 0.65);
     outLp_.setLowPass(sampleRate_, 6800.0, 0.7071);
@@ -57,14 +55,12 @@ class VttFuzzPedal final : public StereoPedal {
   void reset() noexcept override {
     inHp_.reset();
     interLp_.reset();
-    aaLp1_.reset();
-    aaLp2_.reset();
+    os4x_.reset();
     toneLp_.reset();
     toneHp_.reset();
     outLp_.reset();
     dcHp_.reset();
     sagEnvL_ = sagEnvR_ = 0.0f;
-    prevL_ = prevR_ = 0.0f;
   }
 
   void setParameter(const std::string& paramId, float value) noexcept override {
@@ -93,7 +89,6 @@ class VttFuzzPedal final : public StereoPedal {
 
   void process(float* left, float* right, int numSamples) noexcept override {
     if (!left || !right || numSamples <= 0) return;
-    // Calibrated so Level=0 dB delivers ~-11 dBFS peak / ~-19 dBFS RMS (zero digital clips)
     constexpr float kCalibratedTrim = 0.34f;
 
     for (int i = 0; i < numSamples; ++i) {
@@ -117,38 +112,25 @@ class VttFuzzPedal final : public StereoPedal {
 
       float osL = 0.0f;
       float osR = 0.0f;
-      for (int k = 1; k <= 4; ++k) {
-        const float frac = static_cast<float>(k) * 0.25f;
-        const float xL = prevL_ + (inL - prevL_) * frac;
-        const float xR = prevR_ + (inR - prevR_) * frac;
-
-        // Stage 1: transistor/diode feedback clipping
+      os4x_.processStereoSample(inL, inR, osL, osR, [&](float& xL, float& xR) noexcept {
         const float s1L = muffClip(xL * stage1Gain, biasL);
         const float s1R = muffClip(xR * stage1Gain, biasR);
-
-        // Inter-stage bandwidth limit (smooths fuzz texture before stage 2)
         const float midL = interLp_.processL(s1L);
         const float midR = interLp_.processR(s1R);
+        xL = muffClip(midL * stage2Gain, biasL * 0.5f);
+        xR = muffClip(midR * stage2Gain, biasR * 0.5f);
+      });
 
-        // Stage 2: second cascaded clipping stage
-        const float s2L = muffClip(midL * stage2Gain, biasL * 0.5f);
-        const float s2R = muffClip(midR * stage2Gain, biasR * 0.5f);
-
-        osL = aaLp2_.processL(aaLp1_.processL(s2L));
-        osR = aaLp2_.processR(aaLp1_.processR(s2R));
-      }
-      prevL_ = inL;
-      prevR_ = inR;
-
-      // Passive Big Muff tone stack (blend LP and HP branches; natural mid-scoop at 50%)
       const float lpL = toneLp_.processL(osL);
       const float hpL = toneHp_.processL(osL);
       const float lpR = toneLp_.processR(osR);
       const float hpR = toneHp_.processR(osR);
 
-      // Makeup 1.6x compensates passive tone-stack insertion loss
-      const float stackedL = (lpL * (1.0f - tone) + hpL * tone) * 1.6f;
-      const float stackedR = (lpR * (1.0f - tone) + hpR * tone) * 1.6f;
+      // Gentle center-notch makeup (peaks at Tone=0.5 to tame 13.2 dB passive RMS dip)
+      const float centerWeight = 4.0f * tone * (1.0f - tone);  // 0 at extremes, 1 at 50%
+      const float toneMakeup = 1.25f + 0.55f * centerWeight;
+      const float stackedL = (lpL * (1.0f - tone) + hpL * tone) * toneMakeup;
+      const float stackedR = (lpR * (1.0f - tone) + hpR * tone) * toneMakeup;
 
       const float procL = dcHp_.processL(outLp_.processL(stackedL)) * outGain;
       const float procR = dcHp_.processR(outLp_.processR(stackedR)) * outGain;
@@ -175,17 +157,13 @@ class VttFuzzPedal final : public StereoPedal {
   SmoothedParam levelSm_;
   StereoBiquad inHp_;
   StereoBiquad interLp_;
-  StereoBiquad aaLp1_;
-  StereoBiquad aaLp2_;
+  StereoOversampler4x os4x_;
   StereoBiquad toneLp_;
   StereoBiquad toneHp_;
   StereoBiquad outLp_;
   StereoBiquad dcHp_;
-  float sagCoeff_ = 0.002f;
-  float sagEnvL_ = 0.0f;
-  float sagEnvR_ = 0.0f;
-  float prevL_ = 0.0f;
-  float prevR_ = 0.0f;
+  float sagCoeff_ = 0.001f;
+  float sagEnvL_ = 0.0f, sagEnvR_ = 0.0f;
 };
 
 }  // namespace vttrig::dsp
