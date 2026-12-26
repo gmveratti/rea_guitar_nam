@@ -117,11 +117,29 @@ inline void drawBoutiqueFootswitch(juce::Graphics& g, float cx, float cy, float 
   g.setColour(juce::Colour(0xff1b2124));
   g.drawEllipse(cx - r * 1.35f, cy - r * 1.35f, r * 2.70f, r * 2.70f, 1.0f);
 
+  // Six facets and alternating reflections around the threaded collar.
+  juce::Path nut;
+  nut.addPolygon({cx, cy}, 6, r * 1.24f, juce::MathConstants<float>::pi / 6.0f);
+  juce::ColourGradient metal(juce::Colour(0xfffff7e5), cx - r, cy - r,
+                            juce::Colour(0xff1a1b1c), cx + r, cy + r, false);
+  metal.addColour(0.17, juce::Colour(0xff535355));
+  metal.addColour(0.34, juce::Colour(0xffdad3c4));
+  metal.addColour(0.59, juce::Colour(0xff333638));
+  metal.addColour(0.78, juce::Colour(0xffd2cbbc));
+  g.setGradientFill(metal);
+  g.fillPath(nut);
+  g.setColour(juce::Colour(0xff151719));
+  g.fillEllipse(cx - r, cy - r, 2.0f * r, 2.0f * r);
+
   // Chrome plunger cap (fixed upper-left key light)
-  const float capR = pressed ? r * 0.84f : r * 0.92f;
+  const float capR = pressed ? r * 0.70f : r * 0.81f;
   const float dy = pressed ? 1.0f : 0.0f;
   juce::ColourGradient chrome(juce::Colour(0xffd7dde0), cx - capR * 0.6f, cy - capR * 0.6f + dy,
                               juce::Colour(0xff4c565c), cx + capR * 0.8f, cy + capR * 0.8f + dy, false);
+  chrome.addColour(0.22, juce::Colour(0xfff7eddb));
+  chrome.addColour(0.42, juce::Colour(0xff989388));
+  chrome.addColour(0.74, juce::Colour(0xff52575a));
+  chrome.addColour(0.95, juce::Colour(0xffcec6b4));
   g.setGradientFill(chrome);
   g.fillEllipse(cx - capR, cy - capR + dy, capR * 2.0f, capR * 2.0f);
   g.setColour(juce::Colour(0xfff1e9d8).withAlpha(0.45f));

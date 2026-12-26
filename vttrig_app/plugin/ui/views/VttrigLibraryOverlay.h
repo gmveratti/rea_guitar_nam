@@ -12,6 +12,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <map>
+#include "widgets/VttrigKnob.h"
 
 #include "core/VttrigAssets.h"
 #include "services/Services.h"
@@ -177,19 +179,9 @@ class VttrigLibraryOverlay : public juce::Component {
     g.setColour(juce::Colour(vttrig_ui::palette::kBorder));
     g.drawHorizontalLine(topBar.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
 
-    // Official VTTRIG logo + BIBLIOTECA title
-    const auto& logo = assets_.logo();
-    int tx = 16;
-    if (logo.isValid()) {
-      const float lh = 20.0f;
-      const float lw = lh * (static_cast<float>(logo.getWidth()) / std::max(1, logo.getHeight()));
-      g.drawImage(logo, juce::Rectangle<float>(16.0f, 14.0f, lw, lh),
-                  juce::RectanglePlacement::centred);
-      tx = static_cast<int>(16.0f + lw + 14.0f);
-    }
-    g.setColour(juce::Colour(vttrig_ui::palette::kCopper));
-    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-    g.drawText("|   BIBLIOTECA DE EQUIPAMENTOS", tx, 14, 280, 20, juce::Justification::centredLeft);
+    g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
+    g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
+    g.drawText("Biblioteca de equipamentos", 18, 14, 300, 20, juce::Justification::centredLeft);
 
     // Left nav surface
     g.setColour(juce::Colour(vttrig_ui::palette::kSurface));
@@ -392,6 +384,53 @@ class VttrigLibraryOverlay : public juce::Component {
 #endif
   }
 
+  // Stable image addresses for GridCard. Render once per model on the UI
+  // thread, using the factory defaults without inserting a live chain block.
+  std::map<std::string, juce::Image> previews_;
+  vttrig_ui::VttrigKnobLookAndFeel previewKnobs_;
+  const juce::Image* pedalPreview(const std::string& id) {
+    const auto spec = assets_.specForPedal(id);
+    if (!spec.chassis || !spec.chassis->isValid()) return spec.chassis;
+    auto& image = previews_[id];
+    if (image.isValid()) return &image;
+    const auto pedal = vttrig::dsp::createPedalById(id);
+    if (!pedal) return spec.chassis;
+    const auto& params = pedal->paramDescriptors();
+    const int n = std::min(spec.isWide ? 4 : 3, static_cast<int>(params.size()));
+    constexpr int h = 320;
+    const int w = juce::roundToInt(h * spec.aspectRatio);
+    image = juce::Image(juce::Image::ARGB, w, h, true);
+    juce::Graphics g(image);
+    g.drawImage(*spec.chassis, image.getBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+    juce::Slider dial;
+    const float centre = w * 0.5f;
+    const int pitch = std::min(90, (w * 4 / 5) / std::max(1, n));
+    const int size = std::min(70, pitch - 5);
+    for (int i = 0; i < n; ++i) {
+      const auto& param = params[static_cast<size_t>(i)];
+      const int cx = juce::roundToInt(centre + (i - (n - 1) * 0.5f) * pitch);
+      const float value = param.maxValue > param.minValue ?
+          (param.defaultValue - param.minValue) / (param.maxValue - param.minValue) : 0.0f;
+      previewKnobs_.drawRotarySlider(g, cx - size / 2, 42, size, size, value,
+          3.93f, 8.64f, dial);
+      g.setColour(spec.silkPrimary);
+      g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+      g.drawFittedText(juce::String(param.name).toUpperCase(), cx - pitch / 2, 23,
+                       pitch - 2, 17, juce::Justification::centred, 1);
+    }
+    vttrig_ui::drawBoutiqueLed(g, centre, 137, 7, true);
+    g.setColour(spec.silkPrimary);
+    g.setFont(juce::FontOptions(23.0f, juce::Font::bold));
+    g.drawFittedText(spec.shortModel, 20, 155, w - 40, 31, juce::Justification::centred, 1);
+    g.setColour(spec.silkAccent);
+    g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+    g.drawFittedText(spec.subtitle, 20, 187, w - 40, 20, juce::Justification::centred, 1);
+    for (int j = -1; j <= 1; ++j)
+      g.drawLine(centre - w * 0.34f, 259.0f + 5 * j, centre + w * 0.34f, 259.0f + 5 * j, 1.6f);
+    vttrig_ui::drawBoutiqueFootswitch(g, centre, 259, 22, false);
+    return &image;
+  }
+
   void rebuildGrid() {
     cards_.clear();
     auto fav = saved("favorites");
@@ -417,7 +456,7 @@ class VttrigLibraryOverlay : public juce::Component {
         if (!accept(entry.id)) continue;
         const std::string pid = entry.id;
         auto card = std::make_unique<GridCard>(
-            spec.shortModel, entry.category, spec.chassis, selectedPedalId_ == pid,
+            spec.shortModel, entry.category, pedalPreview(pid), selectedPedalId_ == pid,
             [this, pid] {
               selectedPedalId_ = pid;
               rebuildGrid();
@@ -441,11 +480,10 @@ class VttrigLibraryOverlay : public juce::Component {
       };
       for (const auto& r : rigs) {
         if (q.isNotEmpty() && !juce::String(r.name).toLowerCase().contains(q)) continue;
-        const auto spec = assets_.specForPedal(r.heroPedal);
         const int rid = r.id;
         if (!accept("rig-" + juce::String(rid))) continue;
         auto card = std::make_unique<GridCard>(
-            r.name, r.sub, spec.chassis, selectedPresetIdx_ == rid,
+            r.name, r.sub, pedalPreview(r.heroPedal), selectedPresetIdx_ == rid,
             [this, rid] {
               selectedPresetIdx_ = rid;
               rebuildGrid();
@@ -528,7 +566,8 @@ class VttrigLibraryOverlay : public juce::Component {
     const juce::Image* img = nullptr;
     if (section_ == Section::Pedals) {
       const auto spec = assets_.specForPedal(selectedPedalId_);
-      img = spec.chassis;
+      const auto found = previews_.find(selectedPedalId_);
+      img = found != previews_.end() ? &found->second : spec.chassis;
       title = spec.shortModel;
       badge = spec.subtitle;
       desc = "Modulo DSP nativo VTTRIG em tempo real (zero alocacoes, 44.1/48/96 kHz). "
@@ -550,7 +589,7 @@ class VttrigLibraryOverlay : public juce::Component {
       desc = "Combine qualquer cabecote NAM com respostas ao impulso 1x12, 2x12 ou 4x12 em mono ou estereo.";
     }
 
-    if (selectedFile_.isNotEmpty()) {
+    if (collect_.isVisible() && selectedFile_.isNotEmpty()) {
       const juce::File file(selectedFile_);
       title = file.getFileNameWithoutExtension();
       badge = file.getFileExtension().toUpperCase();

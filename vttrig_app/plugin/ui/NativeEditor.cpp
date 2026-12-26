@@ -205,6 +205,7 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
 
         studio->refreshNow();
         if (!rodentId.empty()) studio->selectBlock(rodentId);
+        safe->setSize(1680, 960);
         savePng("v2_01_studio_pilot_4pedals.png");
 
         studio->setGainDiagEnabled(true);
