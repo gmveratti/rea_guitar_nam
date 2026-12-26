@@ -26,12 +26,18 @@ enum class PedalType {
   Boost,
   Eq,
   Wah,
+  AutoWah,
+  Octaver,
   Chorus,
   Flanger,
   Phaser,
+  Univibe,
+  Rotary,
   Tremolo,
   Delay,
-  Reverb
+  Reverb,
+  SpringReverb,
+  PlateReverb
 };
 
 struct ParamDescriptor {

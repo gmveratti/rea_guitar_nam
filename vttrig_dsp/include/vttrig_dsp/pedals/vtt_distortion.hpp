@@ -57,6 +57,8 @@ class VttDistortionPedal final : public StereoPedal {
     filterLp_.reset();
     dcHp_.reset();
     slewL_ = slewR_ = 0.0f;
+    prevClipInL_ = prevClipInR_ = 0.0f;
+    prevClipFL_ = prevClipFR_ = 0.0f;
   }
 
   void setParameter(const std::string& paramId, float value) noexcept override {
@@ -112,8 +114,8 @@ class VttDistortionPedal final : public StereoPedal {
         // Smooth LM308 differential-pair slew limiter
         slewL_ += maxSlewPerOsSample_ * std::tanh((targetL - slewL_) / maxSlewPerOsSample_);
         slewR_ += maxSlewPerOsSample_ * std::tanh((targetR - slewR_) / maxSlewPerOsSample_);
-        xL = hardDiodeClip(slewL_);
-        xR = hardDiodeClip(slewR_);
+        xL = adaaHardDiodeClip(slewL_, prevClipInL_, prevClipFL_);
+        xR = adaaHardDiodeClip(slewR_, prevClipInR_, prevClipFR_);
       });
 
       float procL = filterLp_.processL(midEq_.processL(bassEq_.processL(osL)));
@@ -127,13 +129,28 @@ class VttDistortionPedal final : public StereoPedal {
   }
 
  private:
-  static inline float hardDiodeClip(float x) noexcept {
-    constexpr float kLimit = 0.68f;
-    const float a = std::abs(x);
-    if (a <= kLimit * 0.65f) return x;
-    const float sign = (x >= 0.0f) ? 1.0f : -1.0f;
-    const float excess = a - kLimit * 0.65f;
-    return sign * (kLimit * 0.65f + (kLimit * 0.35f) * std::tanh(excess / (kLimit * 0.35f)));
+  static inline double logCoshSafe(double u) noexcept {
+    const double a = std::abs(u);
+    return a + std::log1p(std::exp(-2.0 * a)) - 0.6931471805599453;
+  }
+
+  // 1st-order Antiderivative Anti-Aliasing (ADAA1) for sharp silicon diode clipper:
+  // f(x) = kLimit * tanh(x / kKnee), exact F(x) = kLimit * kKnee * ln(cosh(x / kKnee)).
+  static inline float adaaHardDiodeClip(float x, double& prevX, double& prevF) noexcept {
+    constexpr double kLimit = 0.68;
+    constexpr double kKnee = 0.42;  // Sharp silicon knee
+    const double xd = static_cast<double>(x);
+    const double fx = kLimit * kKnee * logCoshSafe(xd / kKnee);
+    const double dx = xd - prevX;
+    double y = 0.0;
+    if (std::abs(dx) > 1.0e-5) {
+      y = (fx - prevF) / dx;
+    } else {
+      y = kLimit * std::tanh(0.5 * (xd + prevX) / kKnee);
+    }
+    prevX = xd;
+    prevF = fx;
+    return static_cast<float>(y);
   }
 
   void updatePreEmphasis() noexcept {
@@ -167,6 +184,8 @@ class VttDistortionPedal final : public StereoPedal {
   StereoBiquad filterLp_;
   StereoBiquad dcHp_;
   float slewL_ = 0.0f, slewR_ = 0.0f;
+  double prevClipInL_ = 0.0, prevClipInR_ = 0.0;
+  double prevClipFL_ = 0.0, prevClipFR_ = 0.0;
 };
 
 }  // namespace vttrig::dsp
