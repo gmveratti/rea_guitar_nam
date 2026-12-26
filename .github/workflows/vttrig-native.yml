@@ -22,7 +22,7 @@ jobs:
           sudo apt-get install -y \
             cmake ninja-build pkg-config \
             libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev \
-            libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libgtk-3-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
             libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
             libgl1-mesa-dev xvfb
 
@@ -40,7 +40,7 @@ jobs:
         run: |
           cmake -S vttrig_app -B build-app -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE=vttrig_app/cmake/linux-toolchain.cmake \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/vttrig_app/cmake/linux-toolchain.cmake" \
             -DBUILD_AAX=OFF -DBUILD_LV2=OFF -DBUILD_CLAP=OFF -DT3K_BUILD_UI_TESTBED=OFF
           cmake --build build-app --target TONE3000_Standalone TONE3000_VST3 DspTests EqPinchTests --parallel 2
           xvfb-run -a ctest --test-dir build-app --output-on-failure
