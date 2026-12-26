@@ -93,6 +93,7 @@ class VttrigStudioView : public juce::Component,
   }
 
   void openLibrary(VttrigLibraryOverlay::Section sec, std::string anchor = {}, bool before = false) {
+    compareSource_.clear();
     insertAnchor_ = std::move(anchor);
     insertBefore_ = before;
     libraryOverlay_->setSection(sec);
@@ -102,6 +103,7 @@ class VttrigStudioView : public juce::Component,
   }
 
   void closeLibrary() {
+    compareSource_.clear();
     if (libraryOverlay_) libraryOverlay_->setVisible(false);
   }
 
@@ -239,14 +241,18 @@ class VttrigStudioView : public juce::Component,
     hybridModeBtn_.setButtonText("DSP -> NAM");
     styleBtn(hybridModeBtn_, juce::Colour(0xe6182628), juce::Colour(vttrig_ui::palette::kSelection));
     hybridModeBtn_.onClick = [this] {
-      if (const auto* sel = findSelectedItem()) {
-        if (sel->tone.isPedal()) {
-          // Swap this pedal slot to a local NAM pedal capture (e.g. RAT 2 D/F/V .nam)
-          services_.localFiles.pick(sel->blockId, LocalFiles::Kind::file, *this);
-        } else {
-          openLibrary(VttrigLibraryOverlay::Section::Pedals);
-        }
+      if (hasPair()) {
+        const auto* nam = services_.chain.state().findBlock(namId_);
+        if (!services_.backend.selectDriveAB(dspId_, namId_, !nam->params.enabled))
+          services_.toast.show("Verifique a captura e a ordem DSP / NAM.");
+        services_.chain.refresh(true);
+        return;
       }
+      const auto* selected = findSelectedItem();
+      if (!selected || !selected->tone.isPedal()) return;
+      openLibrary(VttrigLibraryOverlay::Section::Amps);
+      compareSource_ = selected->blockId;
+      services_.toast.show("Escolha uma captura de PEDAL em + Arquivos e use no rig.");
     };
     addAndMakeVisible(hybridModeBtn_);
 
@@ -297,8 +303,58 @@ class VttrigStudioView : public juce::Component,
     addAndMakeVisible(gainDiagBtn_);
   }
 
+  bool hasPair() const {
+    if (dspId_.empty() || namId_.empty() ||
+        (selectedBlockId_ != dspId_ && selectedBlockId_ != namId_)) return false;
+    bool previousIsSource = false;
+    for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
+      if (item.isInsert) continue;
+      if (item.blockId == namId_) return previousIsSource && item.tone.isNam();
+      previousIsSource = item.blockId == dspId_ && item.tone.isPedal();
+    }
+    return false;
+  }
+
+  void chooseFile(const juce::File& file) {
+    const auto source = compareSource_;
+    if (source.empty()) {
+      auto error = services_.chain.loadLocalTonePath(file, firstInsertId());
+      if (error.isNotEmpty()) services_.toast.show(error);
+      else closeLibrary();
+      return;
+    }
+    auto& chain = services_.chain;
+    const auto* src = chain.state().findBlock(source);
+    if (!src || !src->tone.isPedal() || !file.hasFileExtension(".nam") ||
+        chain.state().activeSide != ChainSide::left) {
+      services_.toast.show("Selecione um drive e uma captura .nam de pedal.");
+      return;
+    }
+    const auto result = services_.backend.loadLocalTonePath(file, firstInsertId());
+    const auto target = result.getProperty("blockId", "").toString().toStdString();
+    if (target.empty()) {
+      services_.toast.show(result.getProperty("error", "Erro ao carregar NAM").toString());
+      return;
+    }
+    // Keep the original drive active during asynchronous model preparation.
+    services_.backend.setBlockParam(target, "enabled", 0.0);
+    chain.refresh(true);
+    std::vector<std::string> order;
+    for (const auto& item : chain.state().lane(ChainSide::left)) {
+      if (item.blockId == target) continue;
+      order.push_back(item.blockId);
+      if (item.blockId == source) order.push_back(target);
+    }
+    chain.reorderBlocks(order);
+    dspId_ = source;
+    namId_ = target;
+    closeLibrary();
+    selectBlock(source);
+  }
+
   void setupLibraryOverlay() {
     libraryOverlay_ = std::make_unique<VttrigLibraryOverlay>(services_, *assets_);
+    libraryOverlay_->onChooseFile = [this](const juce::File& f) { chooseFile(f); };
     libraryOverlay_->onClose = [this] { closeLibrary(); };
     libraryOverlay_->onAddPedal = [this](const std::string& pid) {
       const std::string newId = services_.backend.addPedalBlock(pid, firstInsertId());
@@ -334,9 +390,9 @@ class VttrigStudioView : public juce::Component,
     const auto b = sceneBounds_.toFloat();
     // A close-up of the stack. The board masks the lower speakers.
     const float cabH = std::min(b.getHeight() * 1.20f, b.getWidth() * 0.38f);
-    const float cabW = cabH * 1.12f;
+    const float cabW = cabH;
     const float headH = std::min(b.getHeight() * 0.43f, b.getWidth() * 0.134f);
-    const float headW = headH * 2.22f;
+    const float headW = headH * 2.25f;
     const float cx = b.getCentreX();
     // Seat the cabinet firmly on the walnut studio floor near bottom of scene
     const float cabBottom = b.getY() + headH + 4.0f + cabH;
@@ -421,13 +477,14 @@ class VttrigStudioView : public juce::Component,
             ampBlock ? ampBlock->tone.title : juce::String("Escolher amplificador"));
     caption(sceneBounds_.getBottom() - 54, "CAB   /   IR",
             cabBlock ? cabBlock->tone.title : juce::String("Sem IR externo"));
-    vttrig_ui::drawBoutiqueLed(g, ampHeadRect_.getX() + ampHeadRect_.getWidth() * 0.13f,
-                               ampHeadRect_.getY() + ampHeadRect_.getHeight() * 0.76f,
-                               4.0f, ampBlock && ampBlock->params.enabled);
-    g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
-    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
-    g.drawText("VTTRIG", ampHeadRect_.withHeight(ampHeadRect_.getHeight() * 0.82f).toNearestInt(),
-               juce::Justification::centred);
+    // Static hardware artwork: the controls belong to the photographed model.
+    if (!ampBlock || !ampBlock->params.enabled) {
+      g.setColour(juce::Colour(0xcc161310));
+      const float radius = ampHeadRect_.getWidth() * 0.028f;
+      g.fillEllipse(ampHeadRect_.getX() + ampHeadRect_.getWidth() * 0.097f - radius,
+                    ampHeadRect_.getY() + ampHeadRect_.getHeight() * 0.72f - radius,
+                    radius * 2, radius * 2);
+    }
     // Optional live Gain Staging HUD on top-right of scene for selected block
     if (gainDiagEnabled_) {
       if (const auto* sel = findSelectedItem()) {
@@ -915,9 +972,16 @@ class VttrigStudioView : public juce::Component,
     const auto* sel = findSelectedItem();
     const bool has = (sel != nullptr);
     inspectBtn_.setVisible(has);
-    hybridModeBtn_.setVisible(has);
-    if (has) {
-      hybridModeBtn_.setButtonText(sel->tone.isPedal() ? "ABRIR NAM" : "+ PEDAL");
+    const bool paired = hasPair();
+    const bool drive = has && sel->tone.isPedal() &&
+        (sel->tone.pedalTypeId == "VTTDISTORTION" || sel->tone.pedalTypeId == "VTTDRIVE" ||
+         sel->tone.pedalTypeId == "VTTKLON" || sel->tone.pedalTypeId == "VTTFUZZ");
+    hybridModeBtn_.setVisible(drive || paired);
+    if (paired) {
+      const auto* nam = services_.chain.state().findBlock(namId_);
+      hybridModeBtn_.setButtonText(nam->params.enabled ? "USAR DSP" : "USAR NAM");
+    } else {
+      hybridModeBtn_.setButtonText("A/B + NAM");
     }
     dupBtn_.setVisible(has && sel->tone.isPedal());
     removeBtn_.setVisible(has);
@@ -934,8 +998,8 @@ class VttrigStudioView : public juce::Component,
            vttrig_art::classifyChainItem(item).visualStyle.chassisType == vttrig::gear::ChassisType::Cabinet;
   }
 
-  static bool isAmpItem(const ChainItem& item) {
-    return item.tone.isNam() && !item.tone.gear.containsIgnoreCase("pedal") && !isCabinetItem(item);
+  bool isAmpItem(const ChainItem& item) const {
+    return item.blockId != namId_ && item.tone.isNam() && !item.tone.gear.containsIgnoreCase("pedal") && !isCabinetItem(item);
   }
 
   const ChainItem* findFirstAmpBlock() const {
@@ -1022,6 +1086,7 @@ class VttrigStudioView : public juce::Component,
   juce::SharedResourcePointer<vttrig_ui::VttrigAssetBank> assets_;
   vttrig_ui::VttrigKnobLookAndFeel knobLnf_;
   std::string selectedBlockId_, insertAnchor_;
+  std::string compareSource_, dspId_, namId_;
   bool insertBefore_ = false;
   int railStart_ = 0;
   juce::Rectangle<float> prevRail_, nextRail_;

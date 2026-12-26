@@ -60,6 +60,9 @@ std::string ProcessorBackend::addPedalBlock(const std::string& pedalTypeId,
                                             const std::string& targetInsertId) {
   return processor_.addPedalBlock(pedalTypeId, targetInsertId);
 }
+bool ProcessorBackend::selectDriveAB(const std::string& dspId, const std::string& namId, bool useNam) {
+  return processor_.selectDriveAB(dspId, namId, useNam);
+}
 bool ProcessorBackend::setPedalParameter(const std::string& blockId,
                                          const std::string& paramId, float value) {
   return processor_.setPedalParameter(blockId, paramId, value);

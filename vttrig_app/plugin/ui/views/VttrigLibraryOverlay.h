@@ -36,7 +36,7 @@ class VttrigLibraryOverlay : public juce::Component {
     const std::pair<const char*, Section> navs[] = {
         {"Presets", Section::Presets},
         {"Pedais", Section::Pedals},
-        {"Amps (NAM)", Section::Amps},
+        {"Capturas NAM", Section::Amps},
         {"Gabinetes (IR)", Section::Cabinets},
     };
     for (const auto& [label, sec] : navs) {
@@ -93,6 +93,34 @@ class VttrigLibraryOverlay : public juce::Component {
     };
     addAndMakeVisible(tone3000Btn_);
 
+    favourites_.setButtonText("Favoritos");
+    favourites_.setClickingTogglesState(true);
+    favourites_.onClick = [this] { rebuildGrid(); };
+    addAndMakeVisible(favourites_);
+    mark_.onClick = [this] {
+      auto key = selectedKey();
+      if (key.isEmpty()) return;
+      auto items = saved("favorites");
+      if (items.contains(key)) items.removeString(key); else items.add(key);
+      save("favorites", items);
+      rebuildGrid();
+    };
+    addAndMakeVisible(mark_);
+    collect_.setButtonText("+ Arquivos");
+    collect_.onClick = [this] { addFiles(); };
+    addAndMakeVisible(collect_);
+    forget_.setButtonText("Desvincular");
+    forget_.onClick = [this] {
+      auto items = saved("files");
+      items.removeString(selectedFile_);
+      save("files", items);
+      auto fav = saved("favorites");
+      fav.removeString(selectedFile_);
+      save("favorites", fav);
+      selectedFile_.clear();
+      rebuildGrid();
+    };
+    addAndMakeVisible(forget_);
     setSection(Section::Pedals);
   }
 
@@ -102,10 +130,17 @@ class VttrigLibraryOverlay : public juce::Component {
   std::function<void(const std::string& pedalId)> onAddPedal;
   std::function<void(int starterRigId)> onLoadStarterRig;
   std::function<void()> onImportLocal;
+  std::function<void(const juce::File&)> onChooseFile;
   std::function<void()> onOpenTone3000;
 
   void setSection(Section sec) {
     section_ = sec;
+    searchBox_.setText({}, false);
+    selectedFile_.clear();
+    gridViewport_.setViewPosition(0, 0);
+    const bool files = sec == Section::Amps || sec == Section::Cabinets;
+    collect_.setVisible(files);
+    forget_.setVisible(files);
     for (auto& n : navBtns_) {
       const bool active = (n.sec == section_);
       styleBtn(*n.btn,
@@ -174,11 +209,15 @@ class VttrigLibraryOverlay : public juce::Component {
     auto hdr = centerBounds_.withHeight(28).reduced(14, 0);
     g.setColour(juce::Colour(vttrig_ui::palette::kIvory));
     g.setFont(juce::FontOptions(17.0f, juce::Font::bold));
-    const char* heading = (section_ == Section::Pedals)   ? "Pedais VTTRIG DSP (24)"
+    const char* heading = (section_ == Section::Pedals)   ? "Pedais VTTRIG DSP"
                           : (section_ == Section::Presets) ? "Rigs Iniciais de Fabrica (5)"
-                          : (section_ == Section::Amps)    ? "Amplificadores (Capturas NAM)"
+                          : (section_ == Section::Amps)    ? "Amplificadores e pedais NAM"
                                                            : "Gabinetes (Respostas ao Impulso IR)";
     g.drawText(heading, hdr, juce::Justification::centredLeft);
+    if (cards_.empty()) {
+      g.setFont(juce::FontOptions(13.0f));
+      g.drawText("Nenhum resultado", gridViewport_.getBounds(), juce::Justification::centred);
+    }
 
     paintInspector(g);
   }
@@ -208,7 +247,14 @@ class VttrigLibraryOverlay : public juce::Component {
     // Center search + category pills + grid
     auto cb = centerBounds_.reduced(14, 8);
     cb.removeFromTop(26);  // heading
-    searchBox_.setBounds(cb.removeFromTop(28));
+    auto search = cb.removeFromTop(28);
+    favourites_.setBounds(search.removeFromRight(88));
+    search.removeFromRight(6);
+    if (collect_.isVisible()) {
+      collect_.setBounds(search.removeFromRight(94));
+      search.removeFromRight(6);
+    }
+    searchBox_.setBounds(search);
     cb.removeFromTop(8);
     if (section_ == Section::Pedals) {
       auto pillRow = cb.removeFromTop(24);
@@ -225,7 +271,11 @@ class VttrigLibraryOverlay : public juce::Component {
 
     // Inspector action button at bottom
     auto ib = inspectorBounds_.reduced(14, 14);
-    primaryActionBtn_.setBounds(ib.removeFromBottom(36));
+    primaryActionBtn_.setBounds(ib.removeFromBottom(32));
+    ib.removeFromBottom(4);
+    auto buttons = ib.removeFromBottom(24);
+    if (forget_.isVisible()) forget_.setBounds(buttons.removeFromRight(90));
+    mark_.setBounds(buttons);
   }
 
  private:
@@ -247,11 +297,15 @@ class VttrigLibraryOverlay : public juce::Component {
           onDoubleClick_(std::move(onDoubleClick)) {
       setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
-    void mouseUp(const juce::MouseEvent&) override {
-      if (onClick_) onClick_();
+    void mouseUp(const juce::MouseEvent& e) override {
+      if (e.getNumberOfClicks() == 1 && onClick_) {
+        auto fn = onClick_;
+        fn();
+      }
     }
     void mouseDoubleClick(const juce::MouseEvent&) override {
-      if (onDoubleClick_) onDoubleClick_();
+      auto fn = onDoubleClick_;
+      if (fn) fn();
     }
     void paint(juce::Graphics& g) override {
       auto b = getLocalBounds().toFloat().reduced(2.0f);
@@ -290,20 +344,80 @@ class VttrigLibraryOverlay : public juce::Component {
     }
   }
 
+  juce::StringArray saved(const juce::String& name) const {
+    juce::StringArray list;
+    auto data = services_.prefs.getJson("vttrig.library." + name);
+    if (auto* a = data.getArray())
+      for (const auto& entry : *a)
+        if (entry.isString()) list.addIfNotAlreadyThere(entry.toString());
+    return list;
+  }
+
+  void save(const juce::String& name, const juce::StringArray& items) {
+    juce::Array<juce::var> list;
+    for (const auto& item : items) list.add(juce::var(item));
+    services_.prefs.setJson("vttrig.library." + name, juce::var(list));
+  }
+
+  juce::String selectedKey() const {
+    if (section_ == Section::Pedals) return juce::String(selectedPedalId_);
+    if (section_ == Section::Presets) return "rig-" + juce::String(selectedPresetIdx_);
+    return selectedFile_;
+  }
+
+  void addFiles() {
+#if JUCE_IOS
+    if (onImportLocal) onImportLocal();
+#else
+    if (picker_) return;
+    const bool nam = section_ == Section::Amps;
+    picker_ = std::make_unique<juce::FileChooser>("Adicionar arquivos", juce::File{}, nam ? "*.nam" : "*.wav");
+    juce::Component::SafePointer<VttrigLibraryOverlay> weak(this);
+    picker_->launchAsync(juce::FileBrowserComponent::openMode |
+                          juce::FileBrowserComponent::canSelectFiles |
+                          juce::FileBrowserComponent::canSelectMultipleItems,
+        [weak, nam](const juce::FileChooser& chooser) {
+          const auto files = chooser.getResults();
+          juce::MessageManager::callAsync([weak, nam, files] {
+            if (!weak) return;
+            weak->picker_.reset();
+            auto paths = weak->saved("files");
+            for (const auto& f : files)
+              if (f.hasFileExtension(nam ? ".nam" : ".wav"))
+                paths.addIfNotAlreadyThere(f.getFullPathName());
+            weak->save("files", paths);
+            weak->rebuildGrid();
+          });
+        });
+#endif
+  }
+
   void rebuildGrid() {
     cards_.clear();
+    auto fav = saved("favorites");
+    bool only = favourites_.getToggleState();
+    bool matches = false;
+    juce::String first;
+    const auto accept = [&](const juce::String& key) {
+      if (only && !fav.contains(key)) return false;
+      if (first.isEmpty()) first = key;
+      if (key == selectedKey()) matches = true;
+      return true;
+    };
     const juce::String q = searchBox_.getText().trim().toLowerCase();
 
     if (section_ == Section::Pedals) {
       for (const auto& entry : vttrig::dsp::pedalCatalog()) {
         if (catFilter_.isNotEmpty() && juce::String(entry.category) != catFilter_) continue;
-        if (q.isNotEmpty() && !juce::String(entry.displayName).toLowerCase().contains(q) &&
+        const auto spec = assets_.specForPedal(entry.id);
+        if (q.isNotEmpty() && !juce::String(spec.shortModel).containsIgnoreCase(q) &&
+            !juce::String(spec.subtitle).containsIgnoreCase(q) && !juce::String(entry.displayName).toLowerCase().contains(q) &&
             !juce::String(entry.id).toLowerCase().contains(q))
           continue;
-        const auto spec = assets_.specForPedal(entry.id);
+        if (!accept(entry.id)) continue;
         const std::string pid = entry.id;
         auto card = std::make_unique<GridCard>(
-            entry.displayName, entry.category, spec.chassis, selectedPedalId_ == pid,
+            spec.shortModel, entry.category, spec.chassis, selectedPedalId_ == pid,
             [this, pid] {
               selectedPedalId_ = pid;
               rebuildGrid();
@@ -329,6 +443,7 @@ class VttrigLibraryOverlay : public juce::Component {
         if (q.isNotEmpty() && !juce::String(r.name).toLowerCase().contains(q)) continue;
         const auto spec = assets_.specForPedal(r.heroPedal);
         const int rid = r.id;
+        if (!accept("rig-" + juce::String(rid))) continue;
         auto card = std::make_unique<GridCard>(
             r.name, r.sub, spec.chassis, selectedPresetIdx_ == rid,
             [this, rid] {
@@ -343,28 +458,38 @@ class VttrigLibraryOverlay : public juce::Component {
         gridContent_.addAndMakeVisible(*card);
         cards_.push_back(std::move(card));
       }
-    } else if (section_ == Section::Amps) {
-      auto card = std::make_unique<GridCard>(
-          "Importar Captura .NAM Local", "NAM A1 / A2 Full / A2 Lite", &assets_.ampHeadGraphite(), true,
-          [this] { if (onImportLocal) onImportLocal(); },
-          [this] { if (onImportLocal) onImportLocal(); });
-      gridContent_.addAndMakeVisible(*card);
-      cards_.push_back(std::move(card));
-
-      auto t3k = std::make_unique<GridCard>(
-          "Navegar TONE3000 (Online)", "Milhares de amps & rigs NAM", &assets_.ampHeadGraphite(), false,
-          [this] { if (onOpenTone3000) onOpenTone3000(); },
-          [this] { if (onOpenTone3000) onOpenTone3000(); });
-      gridContent_.addAndMakeVisible(*t3k);
-      cards_.push_back(std::move(t3k));
     } else {
-      auto card = std::make_unique<GridCard>(
-          "Importar Gabinete .WAV (IR)", "1x12, 2x12, 4x12 Mono/Stereo", &assets_.cab4x12Graphite(), true,
-          [this] { if (onImportLocal) onImportLocal(); },
-          [this] { if (onImportLocal) onImportLocal(); });
-      gridContent_.addAndMakeVisible(*card);
-      cards_.push_back(std::move(card));
+      const bool nam = section_ == Section::Amps;
+      const auto* img = nam ? &assets_.ampHeadGraphite() : &assets_.cab4x12Graphite();
+      for (const auto& path : saved("files")) {
+        if (!juce::File::isAbsolutePath(path)) continue;
+        const juce::File file(path);
+        if (!file.hasFileExtension(nam ? ".nam" : ".wav")) continue;
+        if (q.isNotEmpty() && !path.containsIgnoreCase(q)) continue;
+        if (!accept(path)) continue;
+        auto card = std::make_unique<GridCard>(
+            file.getFileNameWithoutExtension(), file.getParentDirectory().getFileName(),
+            img, selectedFile_ == path,
+            [this, path] { selectedFile_ = path; rebuildGrid(); },
+            [this, file] { if (onChooseFile) onChooseFile(file); });
+        gridContent_.addAndMakeVisible(*card);
+        cards_.push_back(std::move(card));
+      }
+      primaryActionBtn_.setButtonText(first.isEmpty() ? "Importar arquivo" : "Usar no rig");
     }
+    if (!matches && first.isNotEmpty()) {
+      if (section_ == Section::Pedals) selectedPedalId_ = first.toStdString();
+      else if (section_ == Section::Presets) selectedPresetIdx_ = first.getTrailingIntValue();
+      else selectedFile_ = first;
+      rebuildGrid();
+      return;
+    }
+    if (first.isEmpty()) selectedFile_.clear();
+    primaryActionBtn_.setEnabled(first.isNotEmpty() || collect_.isVisible());
+    mark_.setEnabled(first.isNotEmpty());
+    mark_.setButtonText(first.isNotEmpty() && fav.contains(selectedKey()) ? "Desfavoritar" : "Favoritar");
+    forget_.setEnabled(selectedFile_.isNotEmpty());
+    repaint();
     layoutGrid();
   }
 
@@ -391,8 +516,9 @@ class VttrigLibraryOverlay : public juce::Component {
 
   void paintInspector(juce::Graphics& g) {
     auto b = inspectorBounds_.reduced(14, 16);
-    b.removeFromBottom(46);  // primary action button
-    auto preview = b.removeFromTop(185);
+    b.removeFromBottom(66);  // primary action button
+    if (cards_.empty() && !collect_.isVisible()) return;
+    auto preview = b.removeFromTop(std::clamp(b.getHeight() - 108, 70, 185));
     g.setColour(juce::Colour(vttrig_ui::palette::kBg));
     g.fillRoundedRectangle(preview.toFloat(), 8.0f);
     g.setColour(juce::Colour(vttrig_ui::palette::kBorder));
@@ -414,16 +540,24 @@ class VttrigLibraryOverlay : public juce::Component {
       desc = "Carrega pedais calibrados preservando qualquer captura NAM/IR ja carregada no seu estudio.";
     } else if (section_ == Section::Amps) {
       img = &assets_.ampHeadGraphite();
-      title = "Capturas NAM A1 / A2";
+      title = "Capturas NAM A2";
       badge = "MODO LOCAL OU TONE3000";
       desc = "Carregue arquivos .nam locais sem login ou navegue na biblioteca TONE3000 sob demanda.";
     } else {
       img = &assets_.cab4x12Graphite();
       title = "Gabinetes por IR (.WAV)";
-      badge = "CONVOLUCAO ZERO-LATENCY";
+      badge = "RESPOSTA AO IMPULSO";
       desc = "Combine qualquer cabecote NAM com respostas ao impulso 1x12, 2x12 ou 4x12 em mono ou estereo.";
     }
 
+    if (selectedFile_.isNotEmpty()) {
+      const juce::File file(selectedFile_);
+      title = file.getFileNameWithoutExtension();
+      badge = file.getFileExtension().toUpperCase();
+      desc = selectedFile_;
+    } else if (collect_.isVisible()) {
+      desc = "Use + Arquivos para guardar referencias locais. Desvincular preserva o arquivo no disco.";
+    }
     if (img != nullptr && img->isValid()) {
       g.drawImage(*img, preview.reduced(14).toFloat(), juce::RectanglePlacement::centred);
     }
@@ -450,6 +584,8 @@ class VttrigLibraryOverlay : public juce::Component {
     } else if (section_ == Section::Presets) {
       if (onLoadStarterRig) onLoadStarterRig(selectedPresetIdx_);
       if (onClose) onClose();
+    } else if (selectedFile_.isNotEmpty() && onChooseFile) {
+      onChooseFile(juce::File(selectedFile_));
     } else {
       if (onImportLocal) onImportLocal();
     }
@@ -468,6 +604,9 @@ class VttrigLibraryOverlay : public juce::Component {
   juce::Rectangle<int> navBounds_, centerBounds_, inspectorBounds_;
   juce::TextButton closeBtn_, primaryActionBtn_, importLocalBtn_, tone3000Btn_;
   juce::TextEditor searchBox_;
+  juce::TextButton favourites_, mark_, collect_, forget_;
+  juce::String selectedFile_;
+  std::unique_ptr<juce::FileChooser> picker_;
   std::vector<NavItem> navBtns_;
   std::vector<CatItem> catBtns_;
   juce::Viewport gridViewport_;

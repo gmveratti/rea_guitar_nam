@@ -2049,6 +2049,31 @@ std::string TONE3000Processor::addPedalBlock(const std::string& pedalTypeId,
   return blockId;
 }
 
+bool TONE3000Processor::selectDriveAB(const std::string& dspId, const std::string& namId, bool useNam) {
+  juce::ScopedLock lock(chainMutex);
+  auto* dsp = findBlockById(dspId);
+  auto* nam = findBlockById(namId);
+  if (!dsp || !nam || dsp->type != ChainBlockType::PEDAL || nam->type != ChainBlockType::NAM ||
+      !dsp->pedal || !nam->loaded || nam->modelLoading || nam->loadFailed || !nam->namEngine)
+    return false;
+  // Never toggle an unrelated amp after an undo, preset change or reorder.
+  const auto& blocks = lane(ChainSide::Left);
+  const ChainBlock* previous = nullptr;
+  for (const auto& block : blocks) {
+    if (!block || isInsertBlock(block)) continue;
+    if (block.get() == nam && previous == dsp) {
+      if (dsp->enabled == !useNam && nam->enabled == useNam) return true;
+      pushChainHistory();
+      dsp->enabled = !useNam;
+      nam->enabled = useNam;
+      bumpChainRevision();
+      return true;
+    }
+    previous = block.get();
+  }
+  return false;
+}
+
 bool TONE3000Processor::setPedalParameter(const std::string& blockId,
                                           const std::string& paramId, float value) {
   juce::ScopedLock lock(chainMutex);

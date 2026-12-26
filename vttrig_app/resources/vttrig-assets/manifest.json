@@ -32,21 +32,21 @@
       "id": "amp_head_graphite",
       "file": "amp_head_graphite.png",
       "category": "amp_head",
-      "aspectRatio": 2.188,
-      "origin": "Original VTTRIG graphite tolex amp head render",
+      "aspectRatio": 2.2513,
+      "origin": "Original VTTRIG head, AI-generated studio artwork",
       "license": "Original VTTRIG asset",
       "anchors": {
         "namePlaque": [0.22, 0.28, 0.56, 0.24],
-        "faceplate": [0.09, 0.65, 0.82, 0.22],
-        "led": [0.14, 0.76]
+        "faceplate": [0.04, 0.57, 0.92, 0.29],
+        "led": [0.097, 0.72]
       }
     },
     {
       "id": "cab_4x12_graphite",
       "file": "cab_4x12_graphite.png",
       "category": "cabinet",
-      "aspectRatio": 1.022,
-      "origin": "Original VTTRIG 4x12 graphite cabinet render",
+      "aspectRatio": 1.0,
+      "origin": "Original VTTRIG 4x12, AI-generated studio artwork",
       "license": "Original VTTRIG asset",
       "anchors": {
         "badge": [0.34, 0.44, 0.32, 0.12]

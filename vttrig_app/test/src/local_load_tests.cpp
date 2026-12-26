@@ -478,3 +478,20 @@ TEST(LocalLoadTest, EnsureWritableDirCreatesHealsAndPreservesEvidence) {
 
   EXPECT_TRUE(tmp.deleteRecursively());
 }
+
+TEST(LocalLoadTest, DriveComparisonKeepsBothBlocksAndRejectsInvalidPairs) {
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000, 128);
+  proc.prepareToPlay(48000, 128);
+  const auto drive = proc.addPedalBlock("VTTDISTORTION");
+  ASSERT_TRUE(proc.setPedalParameter(drive, "filter", 77.0f));
+  const auto result = proc.loadLocalTonePath(testFile("a2-amp-test.nam"));
+  const auto nam = result["blockId"].toString().toStdString();
+  ASSERT_FALSE(nam.empty());
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  EXPECT_FALSE(proc.selectDriveAB(nam, drive, true));
+  EXPECT_FALSE(proc.selectDriveAB(drive, "missing", true));
+  ASSERT_TRUE(proc.selectDriveAB(drive, nam, true));
+  ASSERT_TRUE(proc.selectDriveAB(drive, nam, false));
+  EXPECT_FLOAT_EQ(proc.getPedalParameter(drive, "filter"), 77.0f);
+}
