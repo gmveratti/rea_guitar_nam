@@ -135,7 +135,7 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
   // Inactive during normal execution.
   const auto args = juce::JUCEApplicationBase::getCommandLineParameterArray();
   const int snapIdx = args.indexOf("--vttrig-snapshot");
-  if (snapIdx >= 0 && snapIdx + 1 < args.size()) {
+  if (owner.wrapperType == Wrapper::wrapperType_Standalone && snapIdx >= 0 && snapIdx + 1 < args.size()) {
     const juce::File outDir(args[snapIdx + 1]);
     juce::Timer::callAfterDelay(350, [safe = juce::Component::SafePointer<NativeEditor>(this), outDir] {
       if (safe == nullptr) return;
@@ -158,19 +158,7 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
           if (auto* f = findStudio(c->getChildComponent(i))) return f;
         return nullptr;
       };
-      auto makeToneJson = [](const char* id, const char* title, const char* gear,
-                             const juce::String& filePath) {
-        auto obj = std::make_unique<juce::DynamicObject>();
-        obj->setProperty("id", juce::String(id));
-        obj->setProperty("title", juce::String(title));
-        obj->setProperty("gear", juce::String(gear));
-        obj->setProperty("model_file_path", filePath);
-        return juce::JSON::toString(juce::var(obj.release()), true).toStdString();
-      };
-
-      // Build pilot studio rig: Gate -> Green Drive -> Rodent -> [NAM Amp] -> [4x12 Cab] -> Petrol Delay
-      const juce::String testDir =
-          "C:/Users/gmveratti/Documents/vttrig/rea_guitar_nam/vttrig_app/test/files/";
+      const auto testDir = juce::File::getCurrentWorkingDirectory().getChildFile("vttrig_app/test/files");
       auto& proc = safe->processor_;
 
       if (auto* studio = findStudio(safe.getComponent())) {
@@ -187,7 +175,9 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
         const std::string driveId = proc.addPedalBlock("VTTDRIVE", "");
         const std::string rodentId = proc.addPedalBlock("VTTDISTORTION", "");
         const std::string delayId = proc.addPedalBlock("VTTDELAY", "");
-        const auto cabRes = proc.loadLocalTonePath(juce::File(testDir + "cab-ir-test.wav"), "");
+        if (nonPedals.empty())
+          proc.loadLocalTonePath(testDir.getChildFile("a2-amp-test.nam"), "");
+        const auto cabRes = proc.loadLocalTonePath(testDir.getChildFile("cab-ir-test.wav"), "");
         const std::string cabId = cabRes["blockId"].toString().toStdString();
 
         // Refresh chain state and build an exact permutation (including INSERT slots!)
@@ -230,6 +220,8 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
         studio->openLibrary(VttrigLibraryOverlay::Section::Presets);
         savePng("v2_05_library_presets.png");
 
+        studio->openLibrary(VttrigLibraryOverlay::Section::Cabinets);
+        savePng("v2_09_library_cabs.png");
         studio->closeLibrary();
         safe->setSize(1280, 720);
         savePng("v2_06_res_1280x720.png");
@@ -239,6 +231,8 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
 
         safe->setSize(1680, 960);
         savePng("v2_08_res_1680x960.png");
+        safe->setSize(1920, 1080);
+        savePng("v2_10_res_1920x1080.png");
       }
       if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit();
     });

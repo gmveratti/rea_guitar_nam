@@ -276,8 +276,9 @@ class VttrigStudioView : public juce::Component,
     styleBtn(removeBtn_, juce::Colour(0xe6451a1a), juce::Colour(0xfffca5a5));
     removeBtn_.onClick = [this] {
       if (!selectedBlockId_.empty()) {
-        services_.chain.removeBlock(selectedBlockId_);
+        const auto removed = selectedBlockId_;
         selectedBlockId_.clear();
+        services_.chain.removeBlock(removed);
       }
     };
     addAndMakeVisible(removeBtn_);
@@ -375,6 +376,10 @@ class VttrigStudioView : public juce::Component,
     };
     libraryOverlay_->onLoadStarterRig = [this](int rigId) { applyFactoryStarterRig(rigId); };
     libraryOverlay_->onImportLocal = [this] {
+      if (!compareSource_.empty()) {
+        services_.toast.show("Use + Arquivos para adicionar e selecionar a captura do pedal.");
+        return;
+      }
       closeLibrary();
       services_.localFiles.pick(firstInsertId(), LocalFiles::Kind::file, *this);
     };
@@ -555,6 +560,40 @@ class VttrigStudioView : public juce::Component,
         g.drawImage(*spec_.chassis, chassisRect, juce::RectanglePlacement::stretchToFit);
       }
 
+      // Screen-printed linework remains sharp at every host scale.
+      const auto& model = item_.tone.pedalTypeId;
+      const float cx = chassisRect.getCentreX();
+      const float cy = chassisRect.getY() + chassisRect.getHeight() * 0.81f;
+      const float span = chassisRect.getWidth() * 0.36f;
+      const float left = cx - span, right = cx + span;
+      g.setColour(spec_.silkAccent.withAlpha(0.76f));
+      if (model == "VTTDISTORTION") {
+        g.drawRoundedRectangle(chassisRect.reduced(10.0f, 9.0f), 4.0f, 0.85f);
+        for (int j = 0; j < 3; ++j) {
+          g.drawLine(left, cy + j * 3, cx - 19, cy + j * 3, 1.0f);
+          g.drawLine(cx + 19, cy + j * 3, right, cy + j * 3, 1.0f);
+        }
+      } else if (model == "VTTDRIVE" || model == "VTTBOOST") {
+        const float slope = model == "VTTDRIVE" ? -0.15f : 0.15f;
+        for (int j = -1; j <= 1; ++j) {
+          g.setColour((j == 0 ? spec_.silkPrimary : spec_.silkAccent).withAlpha(0.78f));
+          g.drawLine(left, cy - slope * span + 4 * j, right, cy + slope * span + 4 * j, 2.3f);
+        }
+      } else if (spec_.isWide) {
+        const int waves = model == "VTTDELAY" ? 3 : (model == "VTTCHORUS" ? 6 : 4);
+        for (int j = 0; j < waves; ++j) {
+          juce::Path wave;
+          wave.startNewSubPath(left, cy - 6 + j * 3);
+          wave.cubicTo(cx - span * 0.4f, cy - 23 + j * 6,
+                       cx + span * 0.4f, cy + 19 - j * 4, right, cy - 6 + j * 3);
+          g.strokePath(wave, juce::PathStrokeType(0.85f));
+        }
+      } else {
+        g.drawEllipse(cx - 16, cy - 16, 32, 32, 0.8f);
+        g.drawLine(left, cy, cx - 16, cy, 0.85f);
+        g.drawLine(cx + 16, cy, right, cy, 0.85f);
+      }
+
       // Dim slightly when bypassed (still clearly readable)
       if (!item_.params.enabled) {
         g.setColour(juce::Colours::black.withAlpha(0.28f));
@@ -576,7 +615,7 @@ class VttrigStudioView : public juce::Component,
       auto titleBox = juce::Rectangle<float>(chassisRect.getX() + 10.0f, titleY,
                                              chassisRect.getWidth() - 20.0f, 18.0f);
       g.setColour(spec_.silkPrimary.withAlpha(item_.params.enabled ? 0.96f : 0.62f));
-      g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+      g.setFont(juce::FontOptions(13.0f, model == "VTTDRIVE" ? juce::Font::bold | juce::Font::italic : juce::Font::bold));
       g.drawFittedText(spec_.shortModel, titleBox.toNearestInt(), juce::Justification::centred, 1, 0.72f);
 
       auto subBox = titleBox.translated(0.0f, 15.0f).withHeight(11.0f);
@@ -662,7 +701,10 @@ class VttrigStudioView : public juce::Component,
         repaint();
         return;
       }
-      if (!dragStarted_ && onSelect_) onSelect_();
+      if (!dragStarted_ && onSelect_) {
+        auto fn = onSelect_;
+        fn();
+      }
     }
 
     bool isInterestedInDragSource(const SourceDetails& d) override {
@@ -676,7 +718,10 @@ class VttrigStudioView : public juce::Component,
       dropHighlight_ = false;
       repaint();
       const std::string srcId = d.description.toString().fromFirstOccurrenceOf(":", false, false).toStdString();
-      if (onDropBefore_ && !srcId.empty()) onDropBefore_(srcId);
+      if (onDropBefore_ && !srcId.empty()) {
+        auto fn = onDropBefore_;
+        fn(srcId);
+      }
     }
 
    private:
@@ -1027,6 +1072,8 @@ class VttrigStudioView : public juce::Component,
 
   void reorderBlockBefore(const std::string& draggedId, const std::string& targetId) {
     if (draggedId == targetId) return;
+    const auto& state = services_.chain.state();
+    if (state.sideOf(draggedId) != ChainSide::left || state.sideOf(targetId) != ChainSide::left) return;
     std::vector<std::string> ids, inserts;
     for (const auto& item : services_.chain.state().lane(ChainSide::left)) {
       if (item.isInsert) {
@@ -1036,6 +1083,7 @@ class VttrigStudioView : public juce::Component,
       if (item.blockId != draggedId) ids.push_back(item.blockId);
     }
     auto it = std::find(ids.begin(), ids.end(), targetId);
+    if (it == ids.end()) return;
     ids.insert(it, draggedId);
     for (const auto& ins : inserts) ids.push_back(ins);
     services_.chain.reorderBlocks(ids);
