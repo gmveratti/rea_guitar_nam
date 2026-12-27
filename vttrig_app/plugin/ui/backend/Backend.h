@@ -50,6 +50,7 @@ public:
                                     const std::string& /*targetInsertId*/) {
     return {};
   }
+  virtual bool selectDriveAB(const std::string&, const std::string&, bool) { return false; }
   virtual bool setPedalParameter(const std::string& /*blockId*/,
                                  const std::string& /*paramId*/, float /*value*/) {
     return false;

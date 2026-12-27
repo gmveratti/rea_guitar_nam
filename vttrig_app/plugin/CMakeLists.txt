@@ -557,10 +557,32 @@ target_include_directories(${PROJECT_NAME}
 # macOS/Linux, which doesn't propagate the NAM target's definitions.
 target_compile_definitions(${PROJECT_NAME} PRIVATE NAM_ENABLE_A2_FAST)
 
+# VTTRIG photorealistic studio & boutique hardware PNG assets (embedded via JUCE BinaryData)
+juce_add_binary_data(VttrigStudioAssets
+    NAMESPACE VttrigAssetsData
+    HEADER_NAME VttrigStudioAssets.h
+    SOURCES
+        ../resources/vttrig-assets/vttrig_logo.png
+        ../resources/vttrig-assets/studio_backdrop.png
+        ../resources/vttrig-assets/amp_head_graphite.png
+        ../resources/vttrig-assets/cab_4x12_graphite.png
+        ../resources/vttrig-assets/pedal_rodent_matte.png
+        ../resources/vttrig-assets/pedal_drive_pine.png
+        ../resources/vttrig-assets/pedal_gate_aluminium.png
+        ../resources/vttrig-assets/pedal_delay_petrol.png
+        ../resources/vttrig-assets/pedal_klon_brass.png
+        ../resources/vttrig-assets/pedal_fuzz_crimson.png
+        ../resources/vttrig-assets/shells_a.png
+        ../resources/vttrig-assets/shells_b.png
+        ../resources/vttrig-assets/shells_c.png
+)
+set_target_properties(VttrigStudioAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # JUCE modules used
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
         vttrig_dsp
+        VttrigStudioAssets
         juce::juce_core
         juce::juce_dsp
         juce::juce_events

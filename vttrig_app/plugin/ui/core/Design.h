@@ -26,8 +26,8 @@ inline constexpr int kHeight = 578;
 // Chrome strips that grow the window instead of squishing the core.
 inline constexpr int kBannerHeight = 44;   // AppBanner.tsx
 inline constexpr int kHintHeight = 36;     // HintBar.tsx
-inline constexpr int kHeaderHeight = 64;   // PluginHeader.tsx
-inline constexpr int kPlateHeight = 108;   // Faceplate.tsx
+inline constexpr int kHeaderHeight = 52;   // PluginHeader.tsx
+inline constexpr int kPlateHeight = 92;   // Faceplate.tsx
 // The main screen's column between header and faceplate at kHeight (the
 // chain gallery's and block detail's room before any stretch).
 inline constexpr int kColumnHeight = kHeight - kHeaderHeight - kPlateHeight;

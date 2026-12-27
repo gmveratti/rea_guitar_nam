@@ -406,7 +406,8 @@ std::string TONE3000Processor::landToneBlock(std::unique_ptr<ChainBlock> block,
   alignLaneLengths();
 
   bumpChainRevision();
-  queueActiveModelLoad(*findBlockById(newId));
+  auto* placed = findBlockById(newId);
+  if (placed && placed->type != ChainBlockType::PEDAL) queueActiveModelLoad(*placed);
   return newId;
 }
 
@@ -439,6 +440,10 @@ std::string TONE3000Processor::duplicateChainBlock(const std::string& sourceBloc
   const std::string newId = juce::Uuid().toString().toStdString();
   auto clone = std::make_unique<ChainBlock>(newId, source->type);
   applyBlockSettings(*clone, serializeBlockSettings(*source));
+  // applyBlockSettings already prepared the independent DSP instance.
+  // A pedal has no model to fetch or reload.
+  if (source->type == ChainBlockType::PEDAL)
+    return landToneBlock(std::move(clone), side, index);
   setToneOnBlock(*clone, source->toneId, source->toneJson, source->toneVar);
   clone->activeModelId = source->activeModelId;
   clone->modelCache = source->modelCache;
@@ -2042,6 +2047,31 @@ std::string TONE3000Processor::addPedalBlock(const std::string& pedalTypeId,
   }
 
   return blockId;
+}
+
+bool TONE3000Processor::selectDriveAB(const std::string& dspId, const std::string& namId, bool useNam) {
+  juce::ScopedLock lock(chainMutex);
+  auto* dsp = findBlockById(dspId);
+  auto* nam = findBlockById(namId);
+  if (!dsp || !nam || dsp->type != ChainBlockType::PEDAL || nam->type != ChainBlockType::NAM ||
+      !dsp->pedal || !nam->loaded || nam->modelLoading || nam->loadFailed || !nam->namEngine)
+    return false;
+  // Never toggle an unrelated amp after an undo, preset change or reorder.
+  const auto& blocks = lane(ChainSide::Left);
+  const ChainBlock* previous = nullptr;
+  for (const auto& block : blocks) {
+    if (!block || isInsertBlock(block)) continue;
+    if (block.get() == nam && previous == dsp) {
+      if (dsp->enabled == !useNam && nam->enabled == useNam) return true;
+      pushChainHistory();
+      dsp->enabled = !useNam;
+      nam->enabled = useNam;
+      bumpChainRevision();
+      return true;
+    }
+    previous = block.get();
+  }
+  return false;
 }
 
 bool TONE3000Processor::setPedalParameter(const std::string& blockId,

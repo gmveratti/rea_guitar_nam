@@ -10,7 +10,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK_URL = "https://www.steinberg.net/asiosdk"
+SDK_URL = "https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip"
 SDK_SHA256 = "d5ebf0c20dd2c5f43771fd0c1418f4b361bf52434ee670097cfa6b3a335e2eca"
 SDK_VERSION = "2.3.4"
 REQUIRED_FILES = (

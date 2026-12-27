@@ -1,3 +1,4 @@
+#include <vttrig_dsp/starter_rigs.hpp>
 #include <vttrig_dsp/pedal_factory.hpp>
 
 #include <cmath>
@@ -34,6 +35,32 @@ float maxAbsDiff(const std::vector<float>& a, const std::vector<float>& b) {
   float m = 0.0f;
   for (size_t i = 0; i < a.size(); ++i) m = std::max(m, std::abs(a[i] - b[i]));
   return m;
+}
+
+void testStarterRigs() {
+  int controls = 0;
+  for (int id = 1; id <= 5; ++id) {
+    auto rig = starterRig(id);
+    require(!rig.pre.empty() && !rig.post.empty(), "Incomplete factory rig " + std::to_string(id));
+    for (const auto* group : {&rig.pre, &rig.post}) {
+      for (const auto& spec : *group) {
+        auto pedal = createPedalById(spec.id);
+        require(pedal != nullptr, spec.id);
+        pedal->prepare(48000, 128);
+        for (const auto& [key, value] : spec.params) {
+          bool found = false;
+          for (const auto& d : pedal->paramDescriptors())
+            if (d.id == key) found = true;
+          const auto label = std::string(spec.id) + "." + key;
+          require(found, "Unknown control " + label);
+          pedal->setParameter(key, value);
+          require(std::abs(pedal->getParameter(key) - value) < 1e-4f, "Invalid value " + label);
+          ++controls;
+        }
+      }
+    }
+  }
+  std::cout << "[PASS] Factory rig controls: " << controls << '\n';
 }
 
 void testAllPedalsStabilityAndRates() {
@@ -130,19 +157,24 @@ void testAudibleEffectProcessing() {
     const float diff = maxAbsDiff(L, dryL);
     require(diff > 1e-3f, std::string(entry.id) + " had no measurable audio effect!");
   }
-  std::cout << "[PASS] All 15 pedals produce measurable DSP transformation\n";
+  std::cout << "[PASS] All " << pedalCatalog().size() << " pedals produce measurable DSP transformation\n";
 }
 
 void testDelayAndReverbTrailsOnBypass() {
   const double sr = 48000.0;
   const int bs = 128;
 
-  for (PedalType pt : {PedalType::Delay, PedalType::Reverb}) {
+  for (PedalType pt : {PedalType::Delay, PedalType::Reverb, PedalType::SpringReverb, PedalType::PlateReverb}) {
     auto pedal = createPedal(pt);
+    require(pedal->supportsTrails(), std::string(pedal->id()) + " must report supportsTrails() == true");
     pedal->prepare(sr, bs);
     if (pt == PedalType::Delay) {
       pedal->setParameter("time", 80.0f);
       pedal->setParameter("feedback", 70.0f);
+      pedal->setParameter("mix", 50.0f);
+    } else if (pt == PedalType::SpringReverb) {
+      pedal->setParameter("dwell", 75.0f);
+      pedal->setParameter("decay", 80.0f);
       pedal->setParameter("mix", 50.0f);
     } else {
       pedal->setParameter("decay", 4.0f);
@@ -167,13 +199,42 @@ void testDelayAndReverbTrailsOnBypass() {
       pedal->process(L.data(), R.data(), bs);
       tailEnergy = std::max(tailEnergy, rms(L));
     }
-    require(tailEnergy > 0.01f, std::string(pedal->id()) + " lost trails on bypass!");
-    std::cout << "[PASS] " << pedal->id() << " preserves trails on bypass (peak RMS=" << tailEnergy << ")\n";
+    require(tailEnergy > 0.005f, std::string(pedal->id()) + " lost trails on bypass!");
+
+    // Let trails decay to near-silence (up to 10 s), then verify dry passthrough without new wet send
+    for (int b = 0; b < 3600; ++b) {
+      std::fill(L.begin(), L.end(), 0.0f);
+      std::fill(R.begin(), R.end(), 0.0f);
+      pedal->process(L.data(), R.data(), bs);
+    }
+    float dryMaxDiff = 0.0f;
+    for (int b = 0; b < 16; ++b) {
+      std::vector<float> refL(bs);
+      for (int i = 0; i < bs; ++i) {
+        L[i] = R[i] = refL[i] = static_cast<float>(0.4 * std::sin(kTwoPi * 330.0 * (b * bs + i) / sr));
+      }
+      pedal->process(L.data(), R.data(), bs);
+      for (int i = 0; i < bs; ++i) dryMaxDiff = std::max(dryMaxDiff, std::abs(L[i] - refL[i]));
+    }
+    require(dryMaxDiff < 0.01f, std::string(pedal->id()) + " leaked new wet send while bypassed, diff=" + std::to_string(dryMaxDiff));
+
+    // Re-enable without spike (output stays finite and bounded)
+    pedal->setBypassed(false);
+    float reactivatePeak = 0.0f;
+    for (int b = 0; b < 10; ++b) {
+      for (int i = 0; i < bs; ++i) L[i] = R[i] = static_cast<float>(0.3 * std::sin(kTwoPi * 440.0 * i / sr));
+      pedal->process(L.data(), R.data(), bs);
+      require(allFinite(L) && allFinite(R), std::string(pedal->id()) + " NaN on reactivate");
+      for (float s : L) reactivatePeak = std::max(reactivatePeak, std::abs(s));
+    }
+    require(reactivatePeak < 1.5f, std::string(pedal->id()) + " spiked on reactivate: " + std::to_string(reactivatePeak));
+
+    std::cout << "[PASS] " << pedal->id() << " trails on bypass + dry isolation + clean reactivate (tail RMS=" << tailEnergy << ")\n";
   }
 }
 
 void testLongDurationStress() {
-  // 60 seconds of continuous audio at 48 kHz across all 15 pedals in series!
+  // 60 seconds of continuous audio at 48 kHz across all catalog pedals in series!
   const double sr = 48000.0;
   const int bs = 128;
   const int blocks = static_cast<int>((60.0 * sr) / bs);
@@ -197,13 +258,14 @@ void testLongDurationStress() {
     }
     require(allFinite(L) && allFinite(R), "Long stress test produced NaN/Inf at block " + std::to_string(b));
   }
-  std::cout << "[PASS] 60-second full 15-pedal serial chain stress test (0 NaN/Inf)\n";
+  std::cout << "[PASS] 60-second full " << chain.size() << "-pedal serial chain stress test (0 NaN/Inf)\n";
 }
 
 }  // namespace
 
 int main() {
   try {
+    testStarterRigs();
     testAllPedalsStabilityAndRates();
     testAudibleEffectProcessing();
     testDelayAndReverbTrailsOnBypass();

@@ -30,6 +30,7 @@ public:
   std::string loadTone(const juce::String& toneJson, const std::string& targetInsertId) override;
   std::string addPedalBlock(const std::string& pedalTypeId,
                             const std::string& targetInsertId) override;
+  bool selectDriveAB(const std::string& dspId, const std::string& namId, bool useNam) override;
   bool setPedalParameter(const std::string& blockId, const std::string& paramId,
                          float value) override;
   float getPedalParameter(const std::string& blockId, const std::string& paramId) override;

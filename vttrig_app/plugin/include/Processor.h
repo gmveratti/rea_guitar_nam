@@ -92,6 +92,7 @@ public:
   // VTTPHASER, VTTTREMOLO, VTTDELAY, VTTREVERB).
   std::string addPedalBlock(const std::string& pedalTypeId,
                             const std::string& targetInsertId = {});
+  bool selectDriveAB(const std::string& dspId, const std::string& namId, bool useNam);
   bool setPedalParameter(const std::string& blockId, const std::string& paramId, float value);
   float getPedalParameter(const std::string& blockId, const std::string& paramId) const;
   // Load dropped local files (`files` = [{ name, data }], base64 bytes; one

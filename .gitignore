@@ -15,3 +15,6 @@ build/
 vttrig_app/build*/
 vttrig_app/libs/
 vttrig_dsp/build*/
+
+.vttrig_worklog/
+

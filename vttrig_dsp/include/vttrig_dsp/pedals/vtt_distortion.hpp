@@ -25,10 +25,11 @@ class VttDistortionPedal final : public StereoPedal {
   const std::vector<ParamDescriptor>& paramDescriptors() const override {
     static const std::vector<ParamDescriptor> kParams = {
         {"gain", "Distortion", "%", 0.0f, 100.0f, 60.0f},
-        {"bass", "Bass", "dB", -12.0f, 12.0f, 0.0f},
-        {"mid", "Mid", "dB", -12.0f, 12.0f, 0.0f},
-        {"treble", "Filter / Treble", "dB", -12.0f, 12.0f, 0.0f},
-        {"level", "Level", "dB", -18.0f, 18.0f, 0.0f},
+        {"filter", "Filter", "%", 0.0f, 100.0f, 35.0f},
+        {"level", "Volume", "dB", -18.0f, 18.0f, 0.0f},
+        {"bass", "Bass (Adv)", "dB", -12.0f, 12.0f, 0.0f},
+        {"mid", "Mid (Adv)", "dB", -12.0f, 12.0f, 0.0f},
+        {"treble", "Treble (Adv)", "dB", -12.0f, 12.0f, 0.0f},
     };
     return kParams;
   }
@@ -55,6 +56,7 @@ class VttDistortionPedal final : public StereoPedal {
     bassEq_.reset();
     midEq_.reset();
     filterLp_.reset();
+    trebleShelf_.reset();
     dcHp_.reset();
     slewL_ = slewR_ = 0.0f;
     prevClipInL_ = prevClipInR_ = 0.0f;
@@ -66,6 +68,9 @@ class VttDistortionPedal final : public StereoPedal {
       gain_ = clampFinite(value, 0.0f, 100.0f);
       gainSm_.setTarget(gain_);
       updatePreEmphasis();
+    } else if (paramId == "filter") {
+      filter_ = clampFinite(value, 0.0f, 100.0f);
+      updateToneStack();
     } else if (paramId == "bass") {
       bassDb_ = clampFinite(value, -12.0f, 12.0f);
       updateToneStack();
@@ -83,6 +88,7 @@ class VttDistortionPedal final : public StereoPedal {
 
   float getParameter(const std::string& paramId) const noexcept override {
     if (paramId == "gain") return gain_;
+    if (paramId == "filter") return filter_;
     if (paramId == "bass") return bassDb_;
     if (paramId == "mid") return midDb_;
     if (paramId == "treble") return trebleDb_;
@@ -118,8 +124,8 @@ class VttDistortionPedal final : public StereoPedal {
         xR = adaaHardDiodeClip(slewR_, prevClipInR_, prevClipFR_);
       });
 
-      float procL = filterLp_.processL(midEq_.processL(bassEq_.processL(osL)));
-      float procR = filterLp_.processR(midEq_.processR(bassEq_.processR(osR)));
+      float procL = trebleShelf_.processL(filterLp_.processL(midEq_.processL(bassEq_.processL(osL))));
+      float procR = trebleShelf_.processR(filterLp_.processR(midEq_.processR(bassEq_.processR(osR))));
       procL = dcHp_.processL(procL) * outGain;
       procR = dcHp_.processR(procR) * outGain;
 
@@ -162,12 +168,16 @@ class VttDistortionPedal final : public StereoPedal {
   void updateToneStack() noexcept {
     bassEq_.setLowShelf(sampleRate_, 140.0, bassDb_);
     midEq_.setPeaking(sampleRate_, 900.0, 1.0, midDb_);
-    const double norm = (trebleDb_ + 12.0) / 24.0;
-    const double cutoff = 1400.0 * std::pow(9500.0 / 1400.0, std::clamp(norm, 0.0, 1.0));
+    // Classic Pro Co RAT passive Filter: turning RIGHT (0 -> 100%) DARKENS (10 kHz -> 1.1 kHz)
+    const double darkNorm = std::clamp(static_cast<double>(filter_) * 0.01, 0.0, 1.0);
+    const double cutoff = 10000.0 * std::pow(1100.0 / 10000.0, darkNorm);
     filterLp_.setLowPass(sampleRate_, cutoff, 0.7071);
+    // Legacy advanced treble shelf preserved for backward compatibility with older presets
+    trebleShelf_.setHighShelf(sampleRate_, 3200.0, trebleDb_);
   }
 
   float gain_ = 60.0f;
+  float filter_ = 35.0f;
   float bassDb_ = 0.0f;
   float midDb_ = 0.0f;
   float trebleDb_ = 0.0f;
@@ -182,6 +192,7 @@ class VttDistortionPedal final : public StereoPedal {
   StereoBiquad bassEq_;
   StereoBiquad midEq_;
   StereoBiquad filterLp_;
+  StereoBiquad trebleShelf_;
   StereoBiquad dcHp_;
   float slewL_ = 0.0f, slewR_ = 0.0f;
   double prevClipInL_ = 0.0, prevClipInR_ = 0.0;

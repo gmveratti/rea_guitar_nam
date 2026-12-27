@@ -1,4 +1,5 @@
 #include <vttrig_dsp/pedal_factory.hpp>
+#include <algorithm>
 
 #include <chrono>
 #include <cmath>
@@ -33,13 +34,17 @@ int main() {
     auto pedal = createPedal(entry.type);
     pedal->prepare(kSampleRate, kBlockSize);
 
+    const auto dryL = L, dryR = R;
     // Warmup
     for (int i = 0; i < 100; ++i) pedal->process(L.data(), R.data(), kBlockSize);
 
     const auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i) {
+      std::copy(dryL.begin(), dryL.end(), L.begin());
+      std::copy(dryR.begin(), dryR.end(), R.begin());
       pedal->process(L.data(), R.data(), kBlockSize);
     }
+    L = dryL; R = dryR;
     const auto t1 = std::chrono::steady_clock::now();
     const double elapsedUs = std::chrono::duration<double, std::micro>(t1 - t0).count();
     const double avgUs = elapsedUs / kIterations;
@@ -52,7 +57,7 @@ int main() {
   }
 
   std::cout << "-------------------------------------------------------------------\n";
-  std::cout << std::left << std::setw(18) << "ALL 15 SERIAL"
+  std::cout << std::left << std::setw(18) << ("SUM OF " + std::to_string(pedalCatalog().size()))
             << std::right << std::setw(14) << std::setprecision(2) << totalUs
             << std::setw(13) << std::setprecision(3) << (totalUs / kBlockBudgetUs) * 100.0 << "%\n";
   return 0;

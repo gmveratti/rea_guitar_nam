@@ -16,7 +16,7 @@ namespace t3k::ui {
 namespace {
 
 // Faceplate.tsx: padding 16 30 (input/output align with the UV meters).
-constexpr int kPadX = 30, kPadY = 16;
+constexpr int kPadX = 30, kPadY = 8;
 constexpr int kGroupGap = 10;  // knob ↔ companion within a group
 constexpr int kToneGap = 24;   // between the three tone knobs
 // Gate ↔ Pitch inside the effects cluster: the tone stack's knob spacing,
@@ -369,7 +369,7 @@ void Faceplate::syncFlags() {
 }
 
 void Faceplate::paint(juce::Graphics& g) {
-  g.fillAll(theme::kSurfaceRaised);
+  g.fillAll(theme::kSurface);
   paint::hairlineH(g, 0, static_cast<float>(getWidth()), 0, theme::kBorder);
 }
 
